@@ -1,6 +1,6 @@
 ---
 date_created: 2026-08-30
-date_updated: 2026-08-30
+date_updated: 2026-12-03
 summary: Development instructions for Patrick's Cloudflare BYOK fork of ai-cli.
 related:
   - HANDOFF.md
@@ -24,7 +24,7 @@ related:
 
 On Patrick's Mac, `/Users/patricksrail/Code/specialagent/.env.local` is the canonical ignored auth source. It provides `CLOUDFLARE_ACCOUNT_ID` and the accepted `CLOUDFLARE_API_TOKEN` fallback; do not copy secret values into this repository.
 
-`/Users/patricksrail/.local/bin/ai` is linked through Bun to this checkout's built package. Rebuild after source changes before live testing.
+`/Users/patricksrail/.local/bin/ai` points to this checkout's `scripts/mac-ai.mjs`. It checks source/lockfile fingerprints, installs a changed lockfile, rebuilds changed sources, then runs the built package. Preserve this link; Bun's separate `~/.bun/bin/ai` bypasses the local launcher. Use `bun run smoke:live` for two cheap text calls and one small Sana image after updates.
 
 ```bash
 set -a
@@ -65,7 +65,7 @@ Use **bun** for all package management and script execution:
 When making any user-facing change (new command, new flag, changed behavior, renamed option, release note, website copy change, etc.), update every relevant user-facing documentation surface in the same PR:
 
 - `packages/ai-cli/README.md` for the npm/package README
-- `apps/web/docs/` for website documentation
+- `apps/web/content/docs/` for website documentation
 - `apps/web/components/landing/` and other website copy when the landing page or marketing copy should reflect the change
 - `CHANGELOG.md` for release-facing changes
 

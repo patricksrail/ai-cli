@@ -47,15 +47,29 @@ export async function readVideoJob(path: string): Promise<SavedVideoJob> {
   ) {
     throw new Error(`Invalid video job file: ${path}`);
   }
+  validateVideoOperation(job.model, job.gateway, job.operation);
+  return job;
+}
+
+/** Apply the same credential-origin checks to legacy and native SDK job files. */
+export function validateVideoOperation(
+  model: string,
+  gateway: GatewayBackend,
+  operation: unknown
+): void {
   // Native Fal uses submitUrl as the credentialed origin when polling. A
   // hand-edited recovery file must not turn that into an arbitrary host.
   if (
-    job.gateway === "cloudflare" &&
-    routeCloudflareModel(job.model, "video").provider === "fal"
+    gateway === "cloudflare" &&
+    routeCloudflareModel(model, "video").provider === "fal"
   ) {
+    if (!operation || typeof operation !== "object" || Array.isArray(operation))
+      throw new Error("Invalid Fal operation");
     for (const key of ["submitUrl", "responseUrl"]) {
-      const value = job.operation[key];
+      const value = Reflect.get(operation, key);
       if (value === undefined) continue; // Publisher adapter stores IDs instead.
+      if (typeof value !== "string")
+        throw new Error("Invalid Fal operation URL");
       const url = new URL(value);
       if (
         url.origin !== "https://queue.fal.run" ||
@@ -67,7 +81,6 @@ export async function readVideoJob(path: string): Promise<SavedVideoJob> {
         );
     }
   }
-  return job;
 }
 
 /** Quote a path so the printed command can be pasted into a POSIX shell. */

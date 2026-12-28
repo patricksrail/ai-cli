@@ -1,9 +1,10 @@
 export const PAGE_TITLES: Record<string, string> = {
-  "": "The AI SDK\nfor Your Terminal",
+  "": "Generate anything\nfrom your terminal",
   installation: "Installation",
   commands: "Commands",
-  evaluate: "Evaluate",
+  decide: "Decide",
   models: "Models",
+  mcp: "MCP",
   configuration: "Configuration",
   single: "Piping & Output",
   images: "Inline Preview",

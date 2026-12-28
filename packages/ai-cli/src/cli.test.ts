@@ -1,23 +1,20 @@
-import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, test } from "vitest";
 
 import pkg from "../package.json";
+import { runNode } from "./test/process.js";
 
-const CLI = ["bun", "run", "src/index.ts"];
-const ROOT = import.meta.dir + "/..";
+const CLI = ["--import", "tsx", "src/index.ts"];
+const ROOT = import.meta.dirname + "/..";
 
 async function run(...args: string[]) {
-  const proc = Bun.spawn([...CLI, ...args], {
+  return runNode([...CLI, ...args], {
     cwd: ROOT,
-    stdout: "pipe",
-    stderr: "pipe",
-    stdin: "ignore",
+    env: { ...process.env, AI_CLI_GATEWAY: "cloudflare" },
   });
-  const [stdout, stderr] = await Promise.all([
-    new Response(proc.stdout).text(),
-    new Response(proc.stderr).text(),
-  ]);
-  const exitCode = await proc.exited;
-  return { exitCode, stdout, stderr };
 }
 
 describe("cli integration", () => {
@@ -28,19 +25,33 @@ describe("cli integration", () => {
     expect(pkg.dependencies).not.toHaveProperty("commander");
   });
 
+  test("built CLI runs on Node.js outside the repository", async () => {
+    const result = await runNode(
+      [
+        fileURLToPath(new URL("../dist/index.js", import.meta.url)),
+        "--version",
+      ],
+      { cwd: tmpdir() }
+    );
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.trim()).toBe(pkg.version);
+    expect(result.stderr).toBe("");
+  });
+
+  test("built package includes the WebAssembly decoder", () => {
+    const wasm = readFileSync(
+      new URL("../dist/openh264.wasm", import.meta.url)
+    );
+    expect([...wasm.subarray(0, 4)]).toEqual([0x00, 0x61, 0x73, 0x6d]);
+  });
+
   test("--help exits 0 and lists subcommands", async () => {
     const { exitCode, stdout } = await run("--help");
     expect(exitCode).toBe(0);
-    for (const sub of [
-      "text",
-      "image",
-      "video",
-      "audio",
-      "models",
-      "evaluate",
-    ]) {
+    for (const sub of ["text", "image", "video", "audio", "models", "decide"]) {
       expect(stdout).toContain(sub);
     }
+    expect(stdout).not.toContain("evaluate");
   });
 
   test("--version exits 0 and prints semver", async () => {
@@ -180,6 +191,8 @@ describe("cli integration", () => {
     const { exitCode, stdout } = await run("video", "--help");
     expect(exitCode).toBe(0);
     expect(stdout).toContain("--image");
+    expect(stdout).toContain("--frame-images");
+    expect(stdout).toContain("--input-references");
     expect(stdout).toContain("--duration");
     expect(stdout).toContain("--aspect-ratio");
     expect(stdout).toContain("--resolution");
@@ -224,7 +237,7 @@ describe("cli integration", () => {
   test.each([
     [["text"], "120"],
     [["image"], "300"],
-    [["video"], "300"],
+    [["video"], "600"],
     [["audio", "speak"], "120"],
     [["audio", "transcribe"], "120"],
   ])("%s --help lists --timeout with its default", async (command, seconds) => {
@@ -284,9 +297,10 @@ describe("cli integration", () => {
     expect(stdout).toContain("evaluation");
   });
 
-  test("evaluate documents its typed interface", async () => {
-    const { exitCode, stdout } = await run("evaluate", "--help");
+  test("decide documents its typed interface", async () => {
+    const { exitCode, stdout } = await run("decide", "--help");
     expect(exitCode).toBe(0);
+    expect(stdout).toContain("Usage: ai decide");
     for (const flag of [
       "--boolean",
       "--choice",
@@ -294,6 +308,7 @@ describe("cli integration", () => {
       "--score",
       "--levels",
       "--questions",
+      "--images",
       "--input",
       "--provider-options",
       "--max-retries",
@@ -302,6 +317,15 @@ describe("cli integration", () => {
     }
     expect(stdout).toContain("typesafe-ai/jev");
     expect(stdout).not.toContain("--count");
+  });
+
+  test.each([
+    ["evaluate", "--help"],
+    ["help", "evaluate"],
+    ["help", "decide"],
+  ])("%s %s displays the canonical decide help", async (command, help) => {
+    const canonical = await run("decide", "--help");
+    expect(await run(command, help)).toEqual(canonical);
   });
 
   test.each(["filter", "rank", "pick", "judge"])(
@@ -313,13 +337,16 @@ describe("cli integration", () => {
     }
   );
 
-  test("evaluate requires explicit typed questions", async () => {
-    const result = await run("evaluate");
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("named question is required");
-  });
+  test.each(["decide", "evaluate"])(
+    "%s requires explicit typed questions",
+    async (command) => {
+      const result = await run(command);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain("named question is required");
+    }
+  );
 
-  test("evaluate validates flags before requesting a model", async () => {
+  test("decide validates flags before requesting a model", async () => {
     for (const args of [
       ["--boolean", "missing-id"],
       ["--choice", "team=Which team?"],
@@ -327,7 +354,7 @@ describe("cli integration", () => {
       ["--input", "yaml"],
       ["--max-retries", "-1"],
     ]) {
-      expect((await run("evaluate", ...args)).exitCode).toBe(1);
+      expect((await run("decide", ...args)).exitCode).toBe(1);
     }
   });
 

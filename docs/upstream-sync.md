@@ -1,6 +1,6 @@
 ---
 date_created: 2026-08-30
-date_updated: 2026-09-07
+date_updated: 2026-12-03
 summary: Safe procedure for merging vercel-labs/ai-cli updates into Patrick's Cloudflare BYOK fork.
 related:
   - ../CLAUDE.md
@@ -91,6 +91,11 @@ bun run build
 If the frozen install reports a real manifest/lockfile mismatch introduced by conflict resolution, run `bun install`, inspect the resulting `bun.lock`, and include only the necessary lockfile update.
 
 ## 5. Smoke-Test the Built CLI Through Cloudflare
+
+The routine low-cost check is `bun run smoke:live`: saved cheapest text, direct Google Flash-Lite, and a 512×512 Sana image. It uses the local launcher with provider keys removed, disables fallback/search, checks the response marker and decoded image dimensions, and retains outputs in a temporary directory. It spends a small amount of provider credit. Use additional media calls only for affected adapters or explicitly requested coverage.
+
+The Mac launcher now checks source and lockfile fingerprints automatically. Restore the installed link with `ln -sfn "$PWD/scripts/mac-ai.mjs" "$HOME/.local/bin/ai"` from the repository root. The launcher never pulls Git automatically.
+
 
 On Patrick's Mac, preserve the `~/.local/bin/ai` link to `scripts/mac-ai.mjs` for automatic local auth loading. For the explicit authentication smoke test below, load Cloudflare account authentication, remove all local provider credentials, rebuild the linked command, and test both direct Google and OpenRouter paths to the same Gemini model:
 

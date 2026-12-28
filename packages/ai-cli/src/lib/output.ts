@@ -43,13 +43,17 @@ function defaultFilename(
 }
 
 function defaultExtension(format: OutputFormat, mediaType?: string): string {
-  if (format !== "image" || !mediaType) return DEFAULT_EXTENSIONS[format];
+  if (!mediaType) return DEFAULT_EXTENSIONS[format];
 
-  const extension = IMAGE_EXTENSIONS[mediaType.toLowerCase().split(";", 1)[0]!];
+  const extension = MEDIA_EXTENSIONS[mediaType.toLowerCase().split(";", 1)[0]!];
   return extension ?? DEFAULT_EXTENSIONS[format];
 }
 
-const IMAGE_EXTENSIONS: Record<string, string> = {
+const MEDIA_EXTENSIONS: Record<string, string> = {
+  "video/mp4": ".mp4",
+  "video/webm": ".webm",
+  "video/quicktime": ".mov",
+  "video/ogg": ".ogv",
   "image/avif": ".avif",
   "image/bmp": ".bmp",
   "image/gif": ".gif",
@@ -77,11 +81,45 @@ function sanitizeFilenameStem(outputId?: string): string | undefined {
 }
 
 function isDirectory(p: string): boolean {
+  if (p.endsWith("/") || p.endsWith("\\")) return true;
   try {
     return statSync(p).isDirectory();
   } catch {
     return false;
   }
+}
+
+function outputDirError(dir: string): Error {
+  return new Error(
+    `AI_CLI_OUTPUT_DIR must be a directory, but "${dir}" is not a directory. ` +
+      "Remove the file or point AI_CLI_OUTPUT_DIR at a directory."
+  );
+}
+
+function ensureOutputDirectory(dir: string): void {
+  let stats;
+  try {
+    stats = statSync(dir);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return;
+    if (code === "ENOTDIR") throw outputDirError(dir);
+    throw error;
+  }
+
+  if (!stats.isDirectory()) throw outputDirError(dir);
+}
+
+/**
+ * Throws when AI_CLI_OUTPUT_DIR is set to a path that is not a directory.
+ * Callers run this before starting work so a bad value fails before any
+ * generation request. An explicit output path takes priority over the
+ * environment variable, so it skips the check.
+ */
+export function assertOutputDirectory(outputPath?: string): void {
+  if (outputPath !== undefined) return;
+  const dir = process.env.AI_CLI_OUTPUT_DIR;
+  if (dir) ensureOutputDirectory(dir);
 }
 
 export async function writeOutput(
@@ -98,7 +136,14 @@ export async function writeOutput(
     quiet,
     display,
   } = opts;
-  const effectiveOutput = opts.outputPath ?? process.env.AI_CLI_OUTPUT_DIR;
+  const outputPath = opts.outputPath;
+  // `--output` always wins, even when it is an empty string.
+  const envOutputDir =
+    outputPath === undefined ? process.env.AI_CLI_OUTPUT_DIR : undefined;
+  const filename = addSuffix(
+    defaultFilename(format, outputId, extension, mediaType),
+    suffix
+  );
   const buf =
     typeof data === "string"
       ? new TextEncoder().encode(data)
@@ -109,18 +154,19 @@ export async function writeOutput(
     process.stdout.isTTY &&
     supportsKittyGraphics();
 
-  if (effectiveOutput) {
+  if (outputPath || envOutputDir) {
     let filePath: string;
-    if (isDirectory(effectiveOutput)) {
-      filePath = join(
-        effectiveOutput,
-        addSuffix(
-          defaultFilename(format, outputId, extension, mediaType),
-          suffix
-        )
-      );
+    if (outputPath) {
+      // An existing directory (or a trailing slash) collects auto-named files;
+      // any other value is an explicit filename.
+      filePath = isDirectory(outputPath)
+        ? join(outputPath, filename)
+        : addSuffix(outputPath, suffix);
     } else {
-      filePath = addSuffix(effectiveOutput, suffix);
+      // AI_CLI_OUTPUT_DIR is always a directory, even before it exists.
+      const dir = envOutputDir!;
+      ensureOutputDirectory(dir);
+      filePath = join(dir, filename);
     }
     filePath = resolve(filePath);
     mkdirSync(dirname(filePath), { recursive: true });
@@ -135,10 +181,6 @@ export async function writeOutput(
     return null;
   }
 
-  const filename = addSuffix(
-    defaultFilename(format, outputId, extension, mediaType),
-    suffix
-  );
   const path = resolve(filename);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, buf);

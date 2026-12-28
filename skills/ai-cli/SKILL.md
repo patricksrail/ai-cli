@@ -261,3 +261,7 @@ The value is in seconds, not milliseconds, and is capped at 2147483.
 - `0` — success
 - `1` — invalid input or request failure; all generations failed
 - `2` — partial generation failure (some succeeded)
+
+## Fork checkout maintenance
+
+This checkout includes upstream CLI 0.9.2 with AI SDK 7.1.0. On Patrick's Mac preserve `~/.local/bin/ai` pointing to `scripts/mac-ai.mjs`; it loads Cloudflare auth and refreshes changed dependencies/builds before execution. Use `bun run smoke:live` for the opt-in low-cost text/image check. Native `ai video start` / `ai video status` coexist with existing `--resume` files; `ai decide --gateway vercel` is the current typed-decision command (`evaluate` remains an alias).

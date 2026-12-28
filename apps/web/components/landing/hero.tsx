@@ -6,22 +6,22 @@ import { Window } from "./window";
 
 export function Hero() {
   return (
-    <section className="relative overflow-hidden pt-32 pb-0 md:pt-44 md:pb-0">
+    <section className="relative overflow-hidden pt-16 pb-0 md:pt-24 md:pb-0">
       <div className="mx-auto max-w-[1320px] px-6">
         <div className="max-w-[740px]">
           <h1
-            className="landing-fade-up text-5xl font-semibold tracking-tighter text-white sm:text-6xl md:text-7xl leading-[1.03]"
+            className="landing-fade-up text-5xl font-semibold tracking-tighter text-gray-1000 sm:text-6xl md:text-7xl leading-[1.03]"
             style={{ animationDelay: "30ms" }}
           >
-            The AI SDK for your terminal.
+            Generate anything from your terminal.
           </h1>
           <p
-            className="landing-fade-up mt-5 text-base text-[#888] leading-relaxed"
+            className="landing-fade-up mt-5 text-base text-gray-900 leading-relaxed"
             style={{ animationDelay: "90ms" }}
           >
-            Generate text, images, video, and audio. Evaluate typed questions.
-            Composable commands, shell pipelines, and hundreds of models
-            for people and agents.
+            Generate text, images, video, and audio, and ask models typed
+            questions about your data. Commands read stdin, write files or
+            JSON, and run any model on AI Gateway.
           </p>
         </div>
 

@@ -2,72 +2,146 @@
 
 ## Unreleased
 
-- Pad Fal Wan 2.2 5B image-to-video inputs to a supported aspect ratio when none is requested, preserving the whole image; reject unsupported explicit ratios before submission.
-- Save asynchronous video job handles and add `ai video --resume` without resubmission; preserve Fal queue validation errors and honor explicit waits beyond the SDK’s ten-minute polling cap. Fal publisher models now expose submission/status separately so they support recovery too.
+### Cloudflare fork — 2026-12-03
 
-- Leave hosted search off by default; retain explicit opt-in and add Gemini 2.5 Flash-Lite as the search test model.
-- Align AI SDK/provider adapters with upstream CLI 0.5.2; preserve standalone Cloudflare routing. Upstream adds typed evaluation, model discovery, SVG handling, and stdin/cancellation fixes; evaluation requires explicit Vercel selection.
+- Merge upstream CLI 0.9.2 and advance AI SDK to 7.1.0 with current provider adapters; retain Cloudflare BYOK, cheap model selection, search opt-in, and saved video recovery.
+- Add native video start/status and frame/reference inputs, current image batching and MCP support; keep `--count`, `--image`, and `evaluate` compatibility aliases.
+- Restore the Mac launcher and rebuild changed checkout sources automatically; install changed lockfiles before rebuilding and fail rather than execute stale code.
+- Add `bun run smoke:live` for two small text calls and one 512×512 Sana image, with provider credentials absent, search off, and fallback disabled.
 
-- **Standalone CLI restored** - Removed the unapproved bricks dependency and restored local preferences/authentication; kept aliases, preferred listings, fallbacks and attempt reporting
-- **Readable recovery flow** - Commands pass routing options explicitly; `generation.ts` chooses routes, `fallback.ts` handles attempts, and `alternatives.ts` only suggests catalog matches. Added purpose comments, section headers and an ownership walkthrough
-- **Vercel retry correction** - Preserve upstream SDK retries in Vercel mode; only Cloudflare uses the CLI fallback loop, with an end-to-end regression test
-
-
-- **Local preferences and aliases** - Keep model choices and expansion self-contained in ai-cli; `ai models --preferred [--json]` lists curated aliases with explicit provider routes and CK IDs; `--provider` chooses an alias’s billing host
-- **Failure recovery** - Saved or explicit `--fallbacks` recover eligible errors while preserving free/host restrictions; `--no-fallback` pins one attempt. JSON includes original request, actual route, attempts and failures. Media polling failures do not resubmit jobs
-- **Integration examples** - README links the separate, evolving bricks recipes and project matrix; CLI installation needs no private library dependency
-
-
-- **Upstream 0.4.4 sync** - Includes JPEG/WebP terminal previews while preserving fork routing and response IDs; fork pushes do not publish the upstream npm package
-
-### New Features
-
-- **Hosted web search** - Support opt-in provider-native search for text and documented image models; add `--no-web-search`, keep `--free` free of separate search charges, and preserve citations in text/JSON. Live text checks pass; Nano Banana 2 image search checks failed on Fal and Replicate (2026-09-21).
-
-- **Central provider registry** - Routing capabilities and `ai providers --all` share provider auth, billing nuances and official sources
-- **Workers AI evaluated, left off** - Verified Flux generation and daily usage, then disabled CLI integration by request because the daily free allowance is only $0.11 in usage value. Fixed and renamed the shared CLI token; retained the authorized Workers AI-only $20 rolling-month gateway cap
-
-- **Mac launcher** - The installed local command loads Cloudflare auth defaults automatically, preserves environment overrides, and works outside the checkout without per-command setup
-
-- **Low-cost images** - `ai image --cheapest` selects Fal Sana through Cloudflare; image help advertises 512×512 drafts, and missing free-image options point to explicit paid selection
-
-- **Diagnostics and model choices** - Added `ai doctor`, `ai gateways`, `ai providers`, one editable file for defaults/best/cheapest/best-free provider routes, generation `--free`/`--best`/`--cheapest`, and actionable catalog alternatives after failures
-- **Google 3.8 Flash default** - Plain text now uses direct Google Gemini 3.8 Flash, with published free-tier eligibility labeled separately from project billing; help and generation announce model selection
-
-- **Provider-aware discovery** - `ai models` summarizes configured Cloudflare BYOK providers; live catalogs preserve full route IDs, with `--provider`, `--search`, `--limit`, `--all`, and an advertised `--free` filter for zero-priced OpenRouter text models
-- **Explicit routing flags** - Every generation command accepts `--gateway` and `--provider`; Cloudflare image generation with full IDs no longer fetches Vercel metadata, and explicit Vercel mode uses upstream defaults
-
-- **Cloudflare AI Gateway default** - This fork routes text, image, video, speech and transcription through the authenticated `ai-cli` Cloudflare gateway by default; set `AI_CLI_GATEWAY=vercel` for upstream Vercel routing
-- **Fal media support** - Cloudflare mode supports Fal image, video, speech, and transcription models with full IDs such as `fal/fal-ai/flux/schnell`
-- **MiniMax H3 Max through Fal** - `ai video -m fal-ai/minimax/h3-max` uses Fal's official queue client through Cloudflare and selects text-to-video or image-to-video from the input
 
 ### Improvements
 
-- **Readable fork commands** - Fork output uses bold colored provider names, meaningful status colors and aligned next steps, without dot separators or capability lists in the overview. Plain pipes and NO_COLOR are supported. Provider overviews fit on one screen; `--details` exposes wrapped auth and billing notes, source links, canonical price lists and full provider catalogs. Doctor checks and model rows use separated, wrapped output; JSON remains complete
-
-- **Fork customization map** - Added `src/fork/README.md` linking model preferences, provider policy, transport hooks, local launcher and upstream merge guidance
-
-- **Cloudflare BYOK authentication** - Cloudflare mode requires an authenticated gateway and AI Gateway Run token, keeps provider keys in Cloudflare, and does not send local provider credentials
-- **Working fork defaults** - Default text, image, video, speech, and transcription models now use live-tested OpenRouter, Fal, and Replicate BYOK routes
-- **Fork documentation** - README, project instructions, and handoff notes document upstream tracking, account-side configuration, tested providers, and known billing limits
-- **Upstream sync runbook** - Fork instructions link to a merge, verification, live smoke-test, and push procedure for future `vercel-labs/ai-cli` updates
-- **Direct full-ID routing** - Text, video, and audio defaults and full provider model IDs no longer wait for the public discovery catalog; short aliases still use it
+- `ai mcp` serves MCP `2026-07-28` requests that carry the protocol version in `_meta`, including `server/discover`, result types, and cache hints, and still serves `2025-11-25` and older clients through `initialize`.
+- `ai mcp` reports progress for tool calls that send a `progressToken`, honors `notifications/cancelled`, rejects duplicate in-flight request ids, and limits concurrent tool calls to eight.
+- `ai mcp` answers `shutdown` immediately and then waits for in-flight calls before exiting. `AI_CLI_MCP_DRAIN_TIMEOUT_MS` sets that wait (default `30000`).
 
 ### Bug Fixes
 
-- **Provider failure details** - Preserve safe provider `code`, `type`, `status`, and `param` fields, and classify missing Cloudflare gateway credentials as an authentication failure
-- **Fal balance locks** - Report Fal `TOP_UP` responses as confirmed quota rejections instead of authentication failures
-- **Text usage metadata** - Include standardized token and reasoning counts in successful `ai text --json` results
-- **Google free-model metadata** - Recognize the stable Gemini 3.5 Flash, 2.5 Flash, and 2.5 Flash-Lite free-tier rows from Google's current model and pricing pages
-- **Cloudflare media routing** - Fal queue requests, Replicate prediction polling, and provider-hosted Veo and OpenRouter video downloads stay on Cloudflare BYOK routes
-- **Provider schema compatibility** - Fal transcription defaults to accepted segment chunks and Replicate Flux 2 reference images use the current `input_images` field
-- **Fal publisher video paths** - Fal video endpoints outside the `fal-ai/` namespace retain their exact publisher path instead of receiving an invalid extra prefix
-- **Provider error details** - Structured `detail`, validation, and nested provider errors are shown instead of blank error messages
-- **Bundled video downloads** - The CLI declares the safe downloader's `undici` runtime dependency so provider-hosted MP4 downloads work from the built executable
+- `ai mcp` sends `SIGTERM` to tool processes and escalates to `SIGKILL` after two seconds, so a cancelled or timed-out call can clean up.
 
-## 0.5.2
+## 0.9.2
 
 <!-- release:start -->
+
+### Improvements
+
+- Update `sharp` and `undici` past recent security advisories. CI now audits the CLI's dependencies.
+
+### Bug Fixes
+
+- Always treat `AI_CLI_OUTPUT_DIR` as a directory, including when it does not exist yet. A path that names a file fails before any request is sent instead of writing a suffixed file beside it, and a directory that does not exist yet is created for the output.
+- Keep `auth.json` private when it is rewritten. The key is written to a new file that only the owner can read and renamed into place, and an existing config directory with looser permissions is tightened to `0700`.
+- `ai models` exits `1` with `Error: could not fetch models from AI Gateway` when the catalog cannot be fetched, so a script can tell a failed request from an empty list.
+
+### Contributors
+
+- @ctate
+
+<!-- release:end -->
+
+## 0.9.1
+
+### Improvements
+
+- Type-check the repository with `tsc-ts`. The published CLI is unchanged.
+
+### Contributors
+
+- @ctate
+
+## 0.9.0
+
+### New Features
+
+- Add `ai login` and `ai logout`. `ai login` opens the AI Gateway API keys page, checks the key you paste, and saves it to `~/.config/ai-cli/auth.json`, so you no longer need to export `AI_GATEWAY_API_KEY` in every shell. `AI_GATEWAY_API_KEY` still takes priority. Authentication errors now say whether to run `ai login` or check your key.
+
+### Contributors
+
+- @Railly
+
+## 0.8.1
+
+### Bug Fixes
+
+- Support `--n` for image models that use `generateText`, such as Gemini. ai-cli makes one call per requested image, with `--concurrency` limiting how many calls run at once.
+- Give each image request its own `--timeout` window, so calls queued by `--concurrency` do not time out before they start.
+
+### Contributors
+
+- @lahfir
+
+## 0.8.0
+
+### New Features
+
+- Add `ai mcp`, a stdio MCP server that exposes `ai` commands as typed tools (`text`, `image`, `decide`, `models`; `--profile media` or `all` adds video and audio). Tool inputs come from each command's own flags, and every call runs the same `ai` binary. The server reads `AI_GATEWAY_API_KEY` from its environment and rejects Gateway connection flags from agents.
+- `--scope <team>` selects the Gateway team (ID or slug) on commands with Gateway connection options. `--team-id-or-slug` is still accepted and deprecated; `--scope` wins if both are passed.
+
+### Bug Fixes
+
+- `ai decide` now accepts `--base-url`, `--team-id-or-slug`, and `--headers`, and honors `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_TEAM_ID_OR_SLUG`, so decision requests and short model name lookup use the selected Gateway team.
+- `ai decide` requests now send the same `http-referer` and `x-title` headers as other commands.
+- An empty `AI_GATEWAY_TEAM_ID_OR_SLUG` is treated as unset instead of sending an empty team header.
+
+### Contributors
+
+- @lahfir
+
+## 0.7.0
+
+### New Features
+
+- Add `-i, --images` to `ai decide` so decision models such as Jev can judge images, alone or alongside stdin text or JSON. Upgrade to `ai` 7.0.139 and `@ai-sdk/gateway` 4.0.112, which add file parts to decision state. Requests now go to the gateway's `/decision-model` endpoint instead of `/evaluation-model`.
+
+### Improvements
+
+- Move repository development, builds, tests, and CI to Node.js and npm. Update installation requirements to Node.js 22+ and document the Node.js 24+ development workflow.
+
+### Contributors
+
+- @Railly
+
+## 0.6.1
+
+### Improvements
+
+- Rename `ai evaluate` to `ai decide`, keeping `evaluate` as a backward-compatible alias. Help, documentation, and the bundled skill now use `decide`; existing evaluation documentation URLs redirect to `/docs/decide`.
+
+### Contributors
+
+- @ctate
+
+## 0.6.0
+
+### Breaking Changes
+
+- Align image/video flags with AI SDK names: `--n`, image `--images` / `--mask`, video `--frame-images` / `--input-references`. Remove `--count`, image `--image`, `--quality`, `--style`, and the unreleased `--start-frame` / `--end-frame` aliases. Provider-specific settings now use `--provider-options` JSON.
+- Image/video JSON now contains all artifacts and SDK diagnostics in per-model results with `elapsedMs`. Multiple media outputs always save to separate files. Image API discovery failures require an explicit API selection. Video defaults to SDK polling with a 600-second timeout.
+
+### New Features
+
+- Upgrade AI SDK to 7.0.123 and Gateway to 4.0.101. Expose native batching, seeds, retries, headers, Gateway routing/connection settings, masks, frame roles (including last-frame-only), references, FPS, audio and polling/download controls.
+- Add `video start` / `video status` with persisted operations, webhook URLs and optional downloads. Expose language-image settings and provider tools, preserving all generated images and accompanying text.
+
+### Improvements
+
+- Restore “Generate anything from your terminal” as the headline in the landing page, social preview, CLI help, and package description.
+
+### Bug Fixes
+
+- Preserve native model capabilities, image call diagnostics, usage, warnings, provider metadata and all output media types. Report structured failures even in quiet mode; validate numeric inputs before requests and preserve zero seeds despite the current Gateway serialization bug.
+- Reject malformed model catalogs during automatic image API selection and associate batched video outputs with their own call's response ID.
+- Require an explicit image API when the catalog omits the selected model. Save successful image/video batches and status downloads after a sibling failure, and report short output counts as incomplete while keeping returned media.
+- Keep successful video URL downloads when another URL in the same call fails, make URL downloads work in the published Node CLI, and sum reported Gateway cost fields across completed video batches.
+- Resolve short language model names for explicit image `generateText` calls and infer saved video formats from generic status downloads. Clarify exit codes when a partial media result was saved.
+- Keep automatic `generateText` routing for Quiver Arrow 2 SVG models when the Gateway image catalog omits them.
+
+### Contributors
+
+- @ctate
+
+## 0.5.2
 
 ### Bug Fixes
 
@@ -76,8 +150,6 @@
 ### Contributors
 
 - @ctate
-
-<!-- release:end -->
 
 ## 0.5.1
 
@@ -272,3 +344,69 @@
 - H.264 keyframe decoding via OpenH264 WASM — no native dependencies required
 - Stdin piping support for chaining commands
 - Shell completions for bash, zsh, and fish
+
+
+## Earlier unreleased fork changes
+
+- Pad Fal Wan 2.2 5B image-to-video inputs to a supported aspect ratio when none is requested, preserving the whole image; reject unsupported explicit ratios before submission.
+- Save asynchronous video job handles and add `ai video --resume` without resubmission; preserve Fal queue validation errors and honor explicit waits beyond the SDK’s ten-minute polling cap. Fal publisher models now expose submission/status separately so they support recovery too.
+
+- Leave hosted search off by default; retain explicit opt-in and add Gemini 2.5 Flash-Lite as the search test model.
+- Align AI SDK/provider adapters with upstream CLI 0.5.2; preserve standalone Cloudflare routing. Upstream adds typed evaluation, model discovery, SVG handling, and stdin/cancellation fixes; evaluation requires explicit Vercel selection.
+
+- **Standalone CLI restored** - Removed the unapproved bricks dependency and restored local preferences/authentication; kept aliases, preferred listings, fallbacks and attempt reporting
+- **Readable recovery flow** - Commands pass routing options explicitly; `generation.ts` chooses routes, `fallback.ts` handles attempts, and `alternatives.ts` only suggests catalog matches. Added purpose comments, section headers and an ownership walkthrough
+- **Vercel retry correction** - Preserve upstream SDK retries in Vercel mode; only Cloudflare uses the CLI fallback loop, with an end-to-end regression test
+
+
+- **Local preferences and aliases** - Keep model choices and expansion self-contained in ai-cli; `ai models --preferred [--json]` lists curated aliases with explicit provider routes and CK IDs; `--provider` chooses an alias’s billing host
+- **Failure recovery** - Saved or explicit `--fallbacks` recover eligible errors while preserving free/host restrictions; `--no-fallback` pins one attempt. JSON includes original request, actual route, attempts and failures. Media polling failures do not resubmit jobs
+- **Integration examples** - README links the separate, evolving bricks recipes and project matrix; CLI installation needs no private library dependency
+
+
+- **Upstream 0.4.4 sync** - Includes JPEG/WebP terminal previews while preserving fork routing and response IDs; fork pushes do not publish the upstream npm package
+
+### New Features
+
+- **Hosted web search** - Support opt-in provider-native search for text and documented image models; add `--no-web-search`, keep `--free` free of separate search charges, and preserve citations in text/JSON. Live text checks pass; Nano Banana 2 image search checks failed on Fal and Replicate (2026-09-21).
+
+- **Central provider registry** - Routing capabilities and `ai providers --all` share provider auth, billing nuances and official sources
+- **Workers AI evaluated, left off** - Verified Flux generation and daily usage, then disabled CLI integration by request because the daily free allowance is only $0.11 in usage value. Fixed and renamed the shared CLI token; retained the authorized Workers AI-only $20 rolling-month gateway cap
+
+- **Mac launcher** - The installed local command loads Cloudflare auth defaults automatically, preserves environment overrides, and works outside the checkout without per-command setup
+
+- **Low-cost images** - `ai image --cheapest` selects Fal Sana through Cloudflare; image help advertises 512×512 drafts, and missing free-image options point to explicit paid selection
+
+- **Diagnostics and model choices** - Added `ai doctor`, `ai gateways`, `ai providers`, one editable file for defaults/best/cheapest/best-free provider routes, generation `--free`/`--best`/`--cheapest`, and actionable catalog alternatives after failures
+- **Google 3.8 Flash default** - Plain text now uses direct Google Gemini 3.8 Flash, with published free-tier eligibility labeled separately from project billing; help and generation announce model selection
+
+- **Provider-aware discovery** - `ai models` summarizes configured Cloudflare BYOK providers; live catalogs preserve full route IDs, with `--provider`, `--search`, `--limit`, `--all`, and an advertised `--free` filter for zero-priced OpenRouter text models
+- **Explicit routing flags** - Every generation command accepts `--gateway` and `--provider`; Cloudflare image generation with full IDs no longer fetches Vercel metadata, and explicit Vercel mode uses upstream defaults
+
+- **Cloudflare AI Gateway default** - This fork routes text, image, video, speech and transcription through the authenticated `ai-cli` Cloudflare gateway by default; set `AI_CLI_GATEWAY=vercel` for upstream Vercel routing
+- **Fal media support** - Cloudflare mode supports Fal image, video, speech, and transcription models with full IDs such as `fal/fal-ai/flux/schnell`
+- **MiniMax H3 Max through Fal** - `ai video -m fal-ai/minimax/h3-max` uses Fal's official queue client through Cloudflare and selects text-to-video or image-to-video from the input
+
+### Improvements
+
+- **Readable fork commands** - Fork output uses bold colored provider names, meaningful status colors and aligned next steps, without dot separators or capability lists in the overview. Plain pipes and NO_COLOR are supported. Provider overviews fit on one screen; `--details` exposes wrapped auth and billing notes, source links, canonical price lists and full provider catalogs. Doctor checks and model rows use separated, wrapped output; JSON remains complete
+
+- **Fork customization map** - Added `src/fork/README.md` linking model preferences, provider policy, transport hooks, local launcher and upstream merge guidance
+
+- **Cloudflare BYOK authentication** - Cloudflare mode requires an authenticated gateway and AI Gateway Run token, keeps provider keys in Cloudflare, and does not send local provider credentials
+- **Working fork defaults** - Default text, image, video, speech, and transcription models now use live-tested OpenRouter, Fal, and Replicate BYOK routes
+- **Fork documentation** - README, project instructions, and handoff notes document upstream tracking, account-side configuration, tested providers, and known billing limits
+- **Upstream sync runbook** - Fork instructions link to a merge, verification, live smoke-test, and push procedure for future `vercel-labs/ai-cli` updates
+- **Direct full-ID routing** - Text, video, and audio defaults and full provider model IDs no longer wait for the public discovery catalog; short aliases still use it
+
+### Bug Fixes
+
+- **Provider failure details** - Preserve safe provider `code`, `type`, `status`, and `param` fields, and classify missing Cloudflare gateway credentials as an authentication failure
+- **Fal balance locks** - Report Fal `TOP_UP` responses as confirmed quota rejections instead of authentication failures
+- **Text usage metadata** - Include standardized token and reasoning counts in successful `ai text --json` results
+- **Google free-model metadata** - Recognize the stable Gemini 3.5 Flash, 2.5 Flash, and 2.5 Flash-Lite free-tier rows from Google's current model and pricing pages
+- **Cloudflare media routing** - Fal queue requests, Replicate prediction polling, and provider-hosted Veo and OpenRouter video downloads stay on Cloudflare BYOK routes
+- **Provider schema compatibility** - Fal transcription defaults to accepted segment chunks and Replicate Flux 2 reference images use the current `input_images` field
+- **Fal publisher video paths** - Fal video endpoints outside the `fal-ai/` namespace retain their exact publisher path instead of receiving an invalid extra prefix
+- **Provider error details** - Structured `detail`, validation, and nested provider errors are shown instead of blank error messages
+- **Bundled video downloads** - The CLI declares the safe downloader's `undici` runtime dependency so provider-hosted MP4 downloads work from the built executable

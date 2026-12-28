@@ -7,6 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { pathToFileURL } from 'node:url';
+import { ensureLocalBuild } from './local-build.mjs';
 
 export function cloudflareAuthDefaults(contents, inherited) {
   const assignments = contents.split(/\r?\n/).filter(line =>
@@ -18,6 +19,11 @@ export function cloudflareAuthDefaults(contents, inherited) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
+  try { await ensureLocalBuild(); }
+  catch (error) {
+    process.stderr.write(`Cannot run the current ai checkout: ${error.message}\n`);
+    process.exit(1);
+  }
   const authPath = join(homedir(), 'Code/specialagent/.env.local');
   try {
     const merged = cloudflareAuthDefaults(readFileSync(authPath, 'utf8'), process.env);

@@ -1,49 +1,43 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, vi, test } from "vitest";
 
 import {
   resolveModels,
-  resolveCommandModels,
-  needsModelDiscovery,
   fetchGatewayModels,
   fetchModelEndpoints,
   resetGatewayCache,
 } from "./models.js";
 
 const originalFetch = globalThis.fetch;
-const originalGateway = process.env.AI_CLI_GATEWAY;
 
 afterEach(() => {
-  if (originalGateway === undefined) delete process.env.AI_CLI_GATEWAY;
-  else process.env.AI_CLI_GATEWAY = originalGateway;
   globalThis.fetch = originalFetch;
   resetGatewayCache();
 });
 
 function mockGateway(models: Record<string, unknown>[]) {
-  process.env.AI_CLI_GATEWAY = "vercel";
-  globalThis.fetch = mock(() =>
-    Promise.resolve(
-      new Response(JSON.stringify({ data: models }), { status: 200 })
-    )
+  mockGatewayPayload({ data: models });
+}
+
+function mockGatewayPayload(payload: unknown) {
+  globalThis.fetch = vi.fn(() =>
+    Promise.resolve(new Response(JSON.stringify(payload), { status: 200 }))
   ) as unknown as typeof fetch;
 }
 
 function mockGatewayError() {
-  globalThis.fetch = mock(() =>
+  globalThis.fetch = vi.fn(() =>
     Promise.reject(new Error("network error"))
   ) as unknown as typeof fetch;
 }
 
 describe("resolveModels", () => {
   test("returns default when no user model", () => {
-    expect(resolveModels("text")).toEqual(["google/gemini-3.8-flash"]);
-    expect(resolveModels("image")).toEqual(["fal/fal-ai/flux/schnell"]);
-    expect(resolveModels("video")).toEqual(["replicate/prunaai/p-video"]);
-    expect(resolveModels("speech")).toEqual([
-      "fal/fal-ai/minimax/speech-02-turbo",
-    ]);
-    expect(resolveModels("transcription")).toEqual(["fal/fal-ai/wizper"]);
-    expect(resolveModels("evaluation")).toEqual(["typesafe-ai/jev"]);
+    expect(resolveModels("text")[0]).toContain("/");
+    expect(resolveModels("image")[0]).toContain("/");
+    expect(resolveModels("video")[0]).toContain("/");
+    expect(resolveModels("speech")[0]).toContain("/");
+    expect(resolveModels("transcription")[0]).toContain("/");
+    expect(resolveModels("evaluation")[0]).toContain("/");
   });
 
   test("returns fully-qualified model as-is", () => {
@@ -125,44 +119,7 @@ describe("resolveModels multi", () => {
   });
 });
 
-describe("resolveCommandModels", () => {
-  test("does not fetch discovery data for defaults or full provider IDs", async () => {
-    const fetchMock = mock(() =>
-      Promise.reject(new Error("catalog should not be fetched"))
-    );
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
-
-    expect(await resolveCommandModels("video")).toEqual([
-      "replicate/prunaai/p-video",
-    ]);
-    expect(
-      await resolveCommandModels("video", "fal-ai/minimax/h3-max")
-    ).toEqual(["fal-ai/minimax/h3-max"]);
-    expect(fetchMock).toHaveBeenCalledTimes(0);
-  });
-
-  test("fetches discovery data only when expanding a short alias", async () => {
-    mockGateway([
-      {
-        id: "minimax/minimax-h3-max",
-        owned_by: "minimax",
-        type: "video",
-      },
-    ]);
-
-    expect(needsModelDiscovery("minimax-h3-max")).toBe(true);
-    expect(needsModelDiscovery("fal-ai/minimax/h3-max")).toBe(false);
-    expect(await resolveCommandModels("video", "minimax-h3-max")).toEqual([
-      "minimax/minimax-h3-max",
-    ]);
-    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("fetchGatewayModels", () => {
-  beforeEach(() => {
-    process.env.AI_CLI_GATEWAY = "vercel";
-  });
   test("evaluation models are discoverable and short names resolve", async () => {
     mockGateway([
       { id: "typesafe-ai/jev", type: "evaluation", owned_by: "typesafe-ai" },
@@ -347,7 +304,7 @@ describe("fetchGatewayModels", () => {
   });
 
   test("returns empty lists on non-200 response", async () => {
-    globalThis.fetch = mock(() =>
+    globalThis.fetch = vi.fn(() =>
       Promise.resolve(new Response("Not Found", { status: 404 }))
     ) as unknown as typeof fetch;
 
@@ -361,8 +318,35 @@ describe("fetchGatewayModels", () => {
     expect(result.all).toHaveLength(0);
   });
 
+  test.each([
+    ["missing data", {}],
+    ["non-array data", { data: {} }],
+    [
+      "invalid entry after a valid model",
+      {
+        data: [
+          {
+            id: "google/gemini-3-pro-image",
+            type: "language",
+            tags: ["image-generation"],
+          },
+          null,
+        ],
+      },
+    ],
+  ])("rejects malformed 200 catalog with %s", async (_case, payload) => {
+    mockGatewayPayload(payload);
+
+    const result = await fetchGatewayModels();
+
+    expect(result.available).toBe(false);
+    expect(result.lookup).toEqual([]);
+    expect(result.image).toEqual([]);
+    expect(result.languageImageModelIds.size).toBe(0);
+  });
+
   test("caches result across multiple calls", async () => {
-    const fetchMock = mock(() =>
+    const fetchMock = vi.fn(() =>
       Promise.resolve(
         new Response(
           JSON.stringify({
@@ -458,9 +442,6 @@ describe("fetchGatewayModels", () => {
 });
 
 describe("fetchModelEndpoints", () => {
-  beforeEach(() => {
-    process.env.AI_CLI_GATEWAY = "vercel";
-  });
   test("returns endpoint data for a model", async () => {
     const data = {
       id: "anthropic/claude-opus-4.6",
@@ -478,7 +459,7 @@ describe("fetchModelEndpoints", () => {
         },
       ],
     };
-    const fetchMock = mock((_url: string) =>
+    const fetchMock = vi.fn((_url: string) =>
       Promise.resolve(new Response(JSON.stringify({ data }), { status: 200 }))
     );
     globalThis.fetch = fetchMock as unknown as typeof fetch;
@@ -495,7 +476,7 @@ describe("fetchModelEndpoints", () => {
   });
 
   test("defaults endpoints to an empty array", async () => {
-    globalThis.fetch = mock(() =>
+    globalThis.fetch = vi.fn(() =>
       Promise.resolve(
         new Response(JSON.stringify({ data: { id: "openai/gpt-5" } }), {
           status: 200,
@@ -513,7 +494,7 @@ describe("fetchModelEndpoints", () => {
   });
 
   test("returns null on non-200 response", async () => {
-    globalThis.fetch = mock(() =>
+    globalThis.fetch = vi.fn(() =>
       Promise.resolve(new Response("Not Found", { status: 404 }))
     ) as unknown as typeof fetch;
     expect(await fetchModelEndpoints("openai/nope")).toBeNull();

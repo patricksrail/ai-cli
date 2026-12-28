@@ -1,38 +1,42 @@
 #!/usr/bin/env node
 
-import pkg from "../package.json";
-import { registerAudioCommand } from "./commands/audio.js";
-import { registerEvaluateCommand } from "./commands/evaluate.js";
-import { registerImageCommand } from "./commands/image.js";
-import { registerModelsCommand } from "./commands/models.js";
-import { registerTextCommand } from "./commands/text.js";
-import { registerVideoCommand } from "./commands/video.js";
-import { registerDiagnostics } from "./fork/diagnostics.js";
-import { CliUsageError, Command } from "./lib/command.js";
-import { errorMessage } from "./lib/errors.js";
+import { runMcp } from "./commands/mcp.js";
+import { applyStoredKey, authErrorMessage, isAuthError } from "./lib/auth.js";
+import { CliUsageError } from "./lib/command.js";
+import { createProgram } from "./program.js";
 
-const program = new Command();
+const program = createProgram();
 
-program
-  .name("ai")
-  .description(
-    "Generate text, images, video and audio; evaluate typed questions.\n\nDefault gateway: cloudflare.\nUse --gateway <name> on a command to override; see ai gateways.\nDefault text model: google/gemini-3.8-flash (Google free-tier eligible).\nUse -m <full-id>, --best, --free or --cheapest to choose a model.\nSee ai providers and ai models; check setup with ai doctor.\nEvaluation requires explicit --gateway vercel."
-  )
-  .version(pkg.version);
+if (!["login", "logout", "mcp"].includes(process.argv[2] ?? ""))
+  await applyStoredKey();
 
-registerTextCommand(program);
-registerImageCommand(program);
-registerVideoCommand(program);
-registerAudioCommand(program);
-registerEvaluateCommand(program);
-registerModelsCommand(program);
-registerDiagnostics(program);
-
-program.parseAsync(process.argv).catch((err: unknown) => {
-  if (err instanceof CliUsageError) {
-    if (err.message) process.stderr.write(`error: ${err.message}\n`);
+if (process.argv[2] === "mcp") {
+  await runMcp(program, process.argv.slice(3));
+} else {
+  program.parseAsync(process.argv).catch((caught: unknown) => {
+    const err = isAuthError(caught) ? new Error(authErrorMessage()) : caught;
+    const args = process.argv.slice(2);
+    const flags = args.slice(
+      0,
+      args.indexOf("--") === -1 ? args.length : args.indexOf("--")
+    );
+    if (
+      ["image", "video"].includes(args[0] ?? "") &&
+      (flags.includes("--json") ||
+        (args[0] === "video" && ["start", "status"].includes(args[1] ?? "")))
+    ) {
+      const error =
+        err instanceof Error
+          ? { name: err.name, message: err.message }
+          : { name: "Error", message: String(err) };
+      process.stdout.write(JSON.stringify({ success: false, error }) + "\n");
+    }
+    if (err instanceof CliUsageError) {
+      if (err.message) process.stderr.write(`error: ${err.message}\n`);
+      process.exit(1);
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    process.stderr.write(`Error: ${msg}\n`);
     process.exit(1);
-  }
-  process.stderr.write(`Error: ${errorMessage(err)}\n`);
-  process.exit(1);
-});
+  });
+}

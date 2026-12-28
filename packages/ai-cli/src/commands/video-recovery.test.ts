@@ -21,8 +21,9 @@ async function runVideoCli(dir: string, args: string[]) {
       join(import.meta.dir, "fixtures/video-fetch.ts"),
       join(import.meta.dir, "../index.ts"),
       "video",
-      "--json",
-      "--no-preview",
+      ...(["start", "status"].includes(args[0] ?? "")
+        ? []
+        : ["--json", "--no-preview"]),
       ...args,
     ],
     {
@@ -46,6 +47,48 @@ async function runVideoCli(dir: string, args: string[]) {
   ]);
   return { code, stdout, stderr };
 }
+
+test("native start/status crosses processes through BYOK without resubmitting", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ai-native-video-"));
+  const operation = join(dir, "operation.json");
+  try {
+    const start = await runVideoCli(dir, [
+      "start",
+      "-m",
+      "fal/fal-ai/wan/v2.2-5b/image-to-video",
+      "-o",
+      operation,
+      "A circle rotates",
+    ]);
+    expect(start.code, start.stderr).toBe(0);
+    const saved = JSON.parse(readFileSync(operation, "utf8"));
+    expect(saved.gateway).toBe("cloudflare");
+    expect(saved.operation).toBeDefined();
+    expect(readFileSync(operation, "utf8")).not.toContain("fixture-token");
+    const status = await runVideoCli(dir, [
+      "status",
+      operation,
+      "--max-retries",
+      "0",
+    ]);
+    expect(status.code).toBe(1); // Fixture's terminal validation error.
+    expect(status.stderr).toContain("aspect_ratio");
+    const requests = readFileSync(join(dir, "requests.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(requests.map((request) => request.method)).toEqual(["POST", "GET"]);
+    expect(
+      requests.every(
+        (request) =>
+          !request.providerAuth &&
+          request.gatewayAuth === "Bearer fixture-token"
+      )
+    ).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test("CLI resumes a timed-out Fal job without another POST and reports its terminal error", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ai-video-recovery-"));
@@ -74,8 +117,10 @@ test("CLI resumes a timed-out Fal job without another POST and reports its termi
     ]);
     expect(second.code).toBe(1);
     const result = JSON.parse(second.stdout).results[0];
-    expect(result.error).toContain("aspect_ratio: Use 16:9, 9:16 or 1:1");
-    expect(result.error).not.toContain("Use --fallbacks");
+    expect(result.error.message).toContain(
+      "aspect_ratio: Use 16:9, 9:16 or 1:1"
+    );
+    expect(result.error.message).not.toContain("Use --fallbacks");
     expect(result.attempts[0].failure).toEqual({
       kind: "invalid",
       statusCode: 422,

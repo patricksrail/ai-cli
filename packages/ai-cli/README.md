@@ -2,6 +2,25 @@
 
 This is Patrick's fork of [vercel-labs/ai-cli](https://github.com/vercel-labs/ai-cli). It keeps the upstream command surface and Vercel AI SDK, but makes an authenticated Cloudflare AI Gateway the default and keeps provider credentials in Cloudflare rather than in the CLI environment.
 
+## Checkout update (2026-12-03)
+
+This fork includes upstream CLI 0.9.2 and AI SDK 7.1.0. Upstream itself currently pins SDK 7.0.139; CLI and SDK versions are independent.
+
+On Patrick's Mac, `ai` points to `scripts/mac-ai.mjs`. It loads Cloudflare auth and checks this checkout before running: changed dependencies trigger `bun install --frozen-lockfile`; changed sources trigger a rebuild. A failed refresh stops the command. It does not fetch Git automatically. After pulling or editing this checkout, the next `ai` invocation uses those files.
+
+```sh
+ai --version
+# Cheap live smoke: two tiny text calls and a 512px Sana image.
+bun run smoke:live
+# Submit without holding the terminal open, then check/download the same job.
+ai video start -m replicate/prunaai/p-video -o operation.json "a red circle"
+ai video status operation.json --download -o result.mp4
+```
+
+`video start/status` use the SDK's public asynchronous APIs. Existing `ai video --resume <file>` recovery files remain supported. Video accepts `--frame-images` and `--input-references` JSON files; image uses `--images`, `--mask`, `--n`, and native SDK batching. The fork retains `--image` and `--count` aliases. `ai decide` replaces `evaluate` (still an alias) and requires `--gateway vercel`. `ai mcp` exposes CLI commands as tools; configure its gateway in the server environment.
+
+The smoke script disables fallback and search, verifies both text and decoded image output, and prints the temporary artifact directory. The choices are your saved low-cost preferences, not a claim that they are the cheapest models on the market. Video/audio are not part of this routine smoke.
+
 ## Start here
 
 On Patrick's configured Mac, `ai` is ready to use. Cloudflare is the gateway; provider keys are stored there. No per-command sourcing or local OpenRouter/Fal keys are needed.

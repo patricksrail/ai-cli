@@ -16,6 +16,11 @@ import {
 } from "../lib/format.js";
 import { resolveGatewayBackend } from "../lib/gateway.js";
 import {
+  addGatewayConnectionOptions,
+  mediaSettings,
+  type MediaOptions,
+} from "../lib/media-options.js";
+import {
   expandModelId,
   fetchGatewayModels,
   fetchModelEndpoints,
@@ -46,8 +51,12 @@ function pricingString(pricing: ModelEntry["pricing"], key: string) {
   return typeof value === "string" && value !== "" ? value : undefined;
 }
 
-async function showModelInfo(input: string, json: boolean): Promise<void> {
-  const gatewayModels = await fetchGatewayModels();
+async function showModelInfo(
+  input: string,
+  json: boolean,
+  options: Awaited<ReturnType<typeof mediaSettings>>["catalogOptions"]
+): Promise<void> {
+  const gatewayModels = await fetchGatewayModels(options);
   const id = expandModelId(input, gatewayModels.lookup);
   const entry = gatewayModels.lookup.find((m) => m.id === id);
   if (!entry) {
@@ -57,10 +66,11 @@ async function showModelInfo(input: string, json: boolean): Promise<void> {
     process.exit(1);
   }
 
-  const endpointsInfo = await fetchModelEndpoints(entry.id);
+  const endpointsInfo = await fetchModelEndpoints(entry.id, options);
 
   if (json) {
     const output = {
+      ...entry,
       id: entry.id,
       ...(entry.name ? { name: entry.name } : {}),
       ...(entry.description ? { description: entry.description } : {}),
@@ -157,7 +167,7 @@ async function showModelInfo(input: string, json: boolean): Promise<void> {
 }
 
 export function registerModelsCommand(program: Command) {
-  program
+  const command = program
     .command("models")
     .description("Browse provider models; --free checks free offers")
     .argument(
@@ -199,8 +209,12 @@ export function registerModelsCommand(program: Command) {
       "--limit <n>",
       "Maximum models to display (default: 20 for filtered text output)"
     )
-    .option("--json", "Output all matches as JSON; use --limit to truncate")
-    .action(async (model: string | undefined, opts: CatalogOptions) =>
+    .option("--json", "Output all matches as JSON; use --limit to truncate");
+  addGatewayConnectionOptions(command).action(
+    async (
+      model: string | undefined,
+      opts: CatalogOptions & Partial<MediaOptions>
+    ) =>
       withGateway(opts.gateway, async () => {
         if (resolveGatewayBackend() === "cloudflare")
           return showCloudflareModels(model, opts);
@@ -216,6 +230,7 @@ export function registerModelsCommand(program: Command) {
           throw new Error(
             "--provider, --free, --best, --cheapest, --search, and --limit require --gateway cloudflare"
           );
+        const { catalogOptions } = await mediaSettings(opts);
         if (model) {
           if (opts.type || opts.creator) {
             process.stderr.write(
@@ -223,7 +238,7 @@ export function registerModelsCommand(program: Command) {
             );
             process.exit(1);
           }
-          await showModelInfo(model, opts.json ?? false);
+          await showModelInfo(model, opts.json ?? false, catalogOptions);
           return;
         }
         const validTypes = [
@@ -244,7 +259,9 @@ export function registerModelsCommand(program: Command) {
         }
         const filterCreator = opts.creator?.toLowerCase();
 
-        const gatewayModels = await fetchGatewayModels();
+        const gatewayModels = await fetchGatewayModels(catalogOptions);
+        if (!gatewayModels.available)
+          throw new Error("could not fetch models from AI Gateway");
 
         if (opts.json) {
           let entries = gatewayModels.all;
@@ -262,6 +279,7 @@ export function registerModelsCommand(program: Command) {
             );
           }
           const output = entries.map((m) => ({
+            ...m,
             id: m.id,
             ...(m.name ? { name: m.name } : {}),
             ...(m.description ? { description: m.description } : {}),
@@ -324,5 +342,5 @@ export function registerModelsCommand(program: Command) {
           process.stdout.write("\n");
         }
       })
-    );
+  );
 }

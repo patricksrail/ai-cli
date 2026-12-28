@@ -427,6 +427,7 @@ export function asGatewayModels(entries: CatalogEntry[]): GatewayModels {
   const forType = (type: Modality) =>
     entries.filter((e) => e.capabilities.includes(type));
   return {
+    available: true,
     text: forType("text"),
     image: forType("image"),
     video: forType("video"),
