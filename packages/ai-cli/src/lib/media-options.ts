@@ -58,7 +58,7 @@ export function addGatewayConnectionOptions(command: Command): Command {
 export function addGatewayOptions(command: Command): Command {
   return addGatewayConnectionOptions(command).option(
     "--max-retries <n>",
-    "SDK maxRetries (default: 2; 0 disables retries)"
+    "SDK retries (default: Cloudflare 0, Vercel 2)"
   );
 }
 

@@ -109,6 +109,19 @@ test("CLI resumes a timed-out Fal job without another POST and reports its termi
     const jobDir = join(dir, "ai-cli", "video-jobs");
     const files = readdirSync(jobDir);
     expect(files).toHaveLength(1);
+    // A recovery handle identifies a paid operation. Reject a different
+    // fallback route before polling, even if the original provider is down.
+    const conflicting = await runVideoCli(dir, [
+      "--resume",
+      join(jobDir, files[0]!),
+      "--fallbacks",
+      "p-video",
+    ]);
+    expect(conflicting.code).toBe(1);
+    expect(conflicting.stderr).toContain("generation inputs cannot change");
+    expect(readFileSync(requestsFile, "utf8").trim().split("\n")).toHaveLength(
+      1
+    );
     const second = await runVideoCli(dir, [
       "--resume",
       join(jobDir, files[0]!),

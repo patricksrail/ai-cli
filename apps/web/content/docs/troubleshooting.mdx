@@ -55,7 +55,7 @@ Requests are aborted if they exceed the per-command timeout:
 | ------------------ | ----------- |
 | `text`             | 120 seconds |
 | `image`            | 300 seconds |
-| `video`            | 300 seconds |
+| `video`            | 600 seconds |
 | `audio speak`      | 120 seconds |
 | `audio transcribe` | 120 seconds |
 
@@ -65,12 +65,11 @@ Use `--timeout <seconds>` to allow a longer request without changing models. The
 ai image --timeout 600 "a detailed sprite atlas"
 ```
 
-For a queued video, resume the saved job with a longer `--timeout` before considering a new generation. The SDK’s separate ten-minute polling cap is disabled, so the CLI timeout is the only overall deadline. Fal can report `COMPLETED` and then return a validation error; the CLI retrieves that error. If Wan rejects automatic image dimensions, choose a supported `--aspect-ratio` explicitly before submitting a corrected job.
+For a queued video, resume the saved job with a longer `--timeout` before considering a new generation. Polling defaults to the overall timeout. Set `--poll-timeout-ms` to stop polling sooner. Fal can report `COMPLETED` and then return a validation error; the CLI retrieves that error. If Wan rejects automatic image dimensions, choose a supported `--aspect-ratio` explicitly before submitting a corrected job.
 
 ## Image and video option migration
 
-`--count` is now `--n` for image/video. Image references use `--images`;
-video frames use `--frame-images` with SDK role names. Image quality and style
+Image and video use `--n`. For image references use `--images`. This fork also accepts `--count` and `--image`. For video frames, use `--frame-images` with SDK role names. Image quality and style
 belong in `--provider-options` JSON, using values supported by the selected
 model. See the [migration reference](/docs/commands#media-migration).
 
@@ -96,7 +95,7 @@ bun run --cwd packages/ai-cli build
 
 ## Gateway unreachable
 
-If the AI Gateway is unreachable, the `models` command will return an empty list and short-name resolution will be unavailable. Use fully-qualified model IDs (`provider/model-name`) to bypass model discovery. Image generation also requires an explicit `--api generateImage` or `--api generateText` when discovery fails or the selected model is missing from the image catalog, so the selected API cannot change silently. Known Quiver Arrow 2 SVG language-image models are an exception when the catalog is available: they use `generateText` even if absent from its image list. Video and other generation commands can use full model IDs.
+If the Vercel gateway is unreachable, `ai models --gateway vercel` exits with code 1 and short-name resolution is unavailable. Use fully-qualified model IDs (`provider/model-name`) to bypass model discovery. Image generation also requires an explicit `--api generateImage` or `--api generateText` when discovery fails or the selected model is missing from the image catalog, so the selected API cannot change silently. Known Quiver Arrow 2 SVG language-image models are an exception when the catalog is available: they use `generateText` even if absent from its image list. Video and other generation commands can use full model IDs.
 
 Check your network connection and verify the gateway status at [vercel.com/status](https://www.vercel.com/status).
 

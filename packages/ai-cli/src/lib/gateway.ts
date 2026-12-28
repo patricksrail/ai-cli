@@ -7,6 +7,10 @@
 import { createFal } from "@ai-sdk/fal";
 import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
+import type {
+  Experimental_VideoModelV4 as VideoModel,
+  Experimental_VideoModelV4CallOptions as FalQueueVideoOptions,
+} from "@ai-sdk/provider";
 import {
   cancelResponseBody,
   convertImageModelFileToDataUri,
@@ -209,9 +213,9 @@ export function imageModel(modelId: string): ImageModel {
   }
 }
 
-type GatewayVideoModel = ReturnType<typeof vercelGateway.video>;
-
-export function videoModel(modelId: string): GatewayVideoModel {
+// Each adapter has its own provider options. Use the shared SDK interface
+// here so Cloudflare models don't inherit Vercel's gateway-only options.
+export function videoModel(modelId: string): VideoModel {
   if (resolveGatewayBackend() === "vercel") return vercelGateway.video(modelId);
 
   const route = routeCloudflareModel(modelId, "video");
@@ -236,11 +240,6 @@ export function videoModel(modelId: string): GatewayVideoModel {
       throw unsupportedProviderError("video", modelId);
   }
 }
-
-type FalQueueVideoModel = GatewayVideoModel;
-type FalQueueVideoOptions = Parameters<
-  NonNullable<FalQueueVideoModel["doStart"]>
->[0];
 
 interface FalQueueVideoResult {
   data: unknown;
@@ -294,7 +293,7 @@ export function createCloudflareFalQueueVideoModel(
   modelId: string,
   env: Environment = process.env,
   createClient: FalQueueVideoClientFactory = createOfficialFalQueueVideoClient
-): FalQueueVideoModel {
+): VideoModel {
   const config = resolveCloudflareGatewayConfig(env);
   const client = createClient({
     proxyUrl: {

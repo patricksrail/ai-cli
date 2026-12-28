@@ -7,13 +7,13 @@ description: Use AI SDK evaluation models with typed shell flags and SDK-shaped 
 shared text or JSON, then use the SDK result in your scripts. The default model
 is `typesafe-ai/jev`, accessed through AI Gateway.
 
-This fork requires `--gateway vercel` or `AI_CLI_GATEWAY=vercel` for evaluation, with `AI_GATEWAY_API_KEY`. Jev has no configured Cloudflare BYOK adapter; the CLI never silently changes gateways. Generation remains on Cloudflare.
+This fork requires `--gateway vercel` or `AI_CLI_GATEWAY=vercel` for Jev. Use `ai login` or set `AI_GATEWAY_API_KEY`. The older `ai evaluate` name remains an alias. Generation defaults to Cloudflare.
 
 ## One input, several questions
 
 ```bash
 cat ticket.txt |
-  ai evaluate --gateway vercel \
+  ai decide --gateway vercel \
     --boolean "refund=Refund requested?" \
     --choice "team=Which team?" \
     --choices "team=billing,support" \
@@ -26,7 +26,7 @@ bind to that ID regardless of flag order. Repeat any question flag to ask more
 questions in the same request. A single question works the same way:
 
 ```bash
-ai evaluate --gateway vercel --boolean "refund=Is the customer requesting money back?" < ticket.txt
+ai decide --gateway vercel --boolean "refund=Is the customer requesting money back?" < ticket.txt
 ```
 
 Inline choices use each comma-separated label as both the option name and its
@@ -87,7 +87,7 @@ Save a named question map to `triage.json`:
 ```
 
 ```bash
-ai evaluate --gateway vercel --questions triage.json < ticket.json
+ai decide --gateway vercel --questions triage.json < ticket.json
 ```
 
 Instructions can be strings, JSON objects, or arrays. Criteria descriptions can
@@ -113,8 +113,8 @@ and private hosts; use a path for those. Stdin is optional
 when at least one image is given:
 
 ```bash
-ai decide --boolean "receipt=Is this a receipt?" -i scan.png
-echo "Order #123" | ai decide --boolean "match=Does the photo show order #123?" -i photo.jpg
+ai decide --gateway vercel --boolean "receipt=Is this a receipt?" -i scan.png
+echo "Order #123" | ai decide --gateway vercel --boolean "match=Does the photo show order #123?" -i photo.jpg
 ```
 
 Image limits come from the provider. Jev rejects images that are too small, such as
@@ -135,7 +135,7 @@ an explicit empty JSON object, array, or string is valid. Binary input is reject
 To use JSONL as an array, convert it explicitly:
 
 ```bash
-jq -s . tickets.jsonl | ai evaluate --gateway vercel --questions triage.json
+jq -s . tickets.jsonl | ai decide --gateway vercel --questions triage.json
 ```
 
 All questions are sent together without automatic splitting, shortlisting, or
@@ -173,8 +173,8 @@ Thresholds, sorting, routing, and side effects belong in your code. For example,
 extract an answer or apply your own refund threshold:
 
 ```bash
-ai evaluate --gateway vercel --questions triage.json < ticket.json | jq '.answers.team'
-ai evaluate --gateway vercel --boolean "refund=Refund requested?" < ticket.txt |
+ai decide --gateway vercel --questions triage.json < ticket.json | jq '.answers.team'
+ai decide --gateway vercel --boolean "refund=Refund requested?" < ticket.txt |
   jq -e '.answers.refund.probability >= 0.9'
 ```
 
@@ -247,9 +247,9 @@ when changing instructions, criteria, or models.
 --headers <path>            JSON file of HTTP headers
 ```
 
-Requires `AI_GATEWAY_API_KEY` with access to the evaluation provider. `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_TEAM_ID_OR_SLUG` apply to `decide`; the flags override them.
+Use a Vercel key with access to the evaluation provider. `AI_GATEWAY_BASE_URL` and `AI_GATEWAY_TEAM_ID_OR_SLUG` apply to `decide`; the flags override them.
 Override the default with `AI_CLI_EVALUATION_MODEL` or `-m`; `-m jev` resolves to
-`typesafe-ai/jev`. Discover supported models with `ai models --type evaluation`.
+`typesafe-ai/jev`. Discover supported models with `ai models --gateway vercel --type evaluation`.
 
 Provider options use the SDK's provider namespaces. For example, save
 `{"gateway":{"order":["typesafe-ai"]}}` in a file and pass it with

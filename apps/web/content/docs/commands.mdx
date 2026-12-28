@@ -5,7 +5,6 @@ description: Full reference for all ai-cli commands and flags.
 
 This fork defaults to Cloudflare BYOK. Saved selections (`--cheapest`, `--best`, `--free`) and provider routing remain available. Use `--gateway vercel` for Vercel-specific connection flags or typed decisions. `--image` and `--count` remain compatibility aliases for image generation. `video start/status` retain the selected gateway in the saved operation; existing `video --resume` files still work. The Mac launcher refreshes changed checkout builds automatically; `bun run smoke:live` verifies cheap text and image requests.
 
-
 ## image
 
 Image and video option names follow AI SDK keys in kebab case. Nested options use
@@ -48,13 +47,13 @@ For image/video generation, exit 1 means every model result is unsuccessful,
 including a partial result that saved files. Exit 2 means some models succeeded
 and others did not. Input validation errors also exit 1.
 
-Both also support these request controls:
+Use `--gateway vercel` for Vercel connection and team settings. Cloudflare uses saved fallbacks for eligible failures and disables SDK retries by default.
 
 ```text
 --seed <integer>           SDK seed, including 0
 --provider-options <path>  JSON providerOptions, keyed by provider name
 --headers <path>           JSON object of HTTP headers
---max-retries <n>          SDK maxRetries (default: 2; 0 disables retries)
+--max-retries <n>          SDK retries (Cloudflare 0, Vercel 2)
 --base-url <url>           Gateway baseURL (e.g. https://ai-gateway.vercel.sh/v4/ai)
 --scope <team>             Gateway team ID or slug
 --team-id-or-slug <team>   Deprecated: use --scope
@@ -70,7 +69,7 @@ For example, `image-options.json` can contain:
 ```
 
 ```bash
-ai image "a transparent sticker" --provider-options image-options.json -o ./renders/
+ai image --gateway vercel -m openai/gpt-image-2 "a transparent sticker" --provider-options image-options.json -o ./renders/
 ```
 
 Provider options pass through unchanged, including nested routing, fallbacks,
@@ -115,15 +114,14 @@ For OpenAI image generation through a language model, use
 ```
 
 ```bash
-ai image -m gpt-5.5 "draw a lighthouse" --generate-text-options text-image.json --json -o ./renders/
+ai image -m openai/gpt-5.5 "draw a lighthouse" --generate-text-options text-image.json --json -o ./renders/
 ```
 
 The file also accepts SDK `system`, `temperature`, `topP`, `topK`,
 `presencePenalty`, `frequencyPenalty`, `stopSequences`, `reasoning`, `toolChoice`,
 and `activeTools`. Tools must be executed by the provider; JavaScript callbacks
 and local tool execution require using the SDK directly. Image-tool results,
-all returned image files, and accompanying text are retained. Quiver Arrow SVG
-output remains supported, including inline previews.
+all returned image files, and accompanying text are retained. Use `--gateway vercel` for Quiver Arrow SVG output and inline previews.
 
 ## video
 
@@ -195,13 +193,13 @@ call's original provider metadata.
 To submit a job and return immediately:
 
 ```bash
-ai video start "a scene" --n 2 --output operation.json
+ai video start "a scene" --output operation.json
 ai video status operation.json
 ai video status operation.json --download --output ./clips/
 ```
 
 `video start` accepts generation/request options and `--webhook-url <url>`.
-It prints `{ model, operation, warnings, providerMetadata, response }` as JSON
+It prints `{ model, gateway, operation, warnings, providerMetadata, response }` as JSON
 and optionally saves that same object with `--output`. It accepts one model and
 one SDK operation; `n` must fit `maxVideosPerCall`. It does not take polling,
 download, preview, or concurrency flags. Keep the operation JSON private: provider
@@ -225,370 +223,11 @@ by Gateway. For example, Seedance 2.0 currently advertises 4–15 second clips:
 1, 2, or 3 second sections require a different model or trimming. Frame inputs
 guide generation and do not guarantee exact frame matching.
 
-## Media migration
+### Recover a blocking video job
 
-- `--count` becomes `--n`; `-n` remains. Counts use SDK batching instead of separate one-output jobs.
-- Image `--image` becomes `--images`; `-i` remains. Video retains SDK `--image`.
-- Video `--start-frame` / `--end-frame` become `--frame-images` with `first_frame` / `last_frame` JSON entries.
-- Image `--quality` / `--style` move to their provider's JSON options. DALL·E's `standard`/`hd` and `vivid`/`natural` values are not universal image settings.
-- Image/video JSON uses `elapsedMs`, per-model results, `images`/`videos` artifact arrays, and SDK diagnostics. Multiple outputs always go to separate files, including when stdout is piped. Use `--json` for a machine-readable manifest.
+For MiniMax H3 Max through Fal, the CLI selects [text-to-video](https://fal.ai/models/minimax/h3-max/text-to-video/api) or [image-to-video](https://fal.ai/models/minimax/h3-max/image-to-video/api) from the input and handles Fal queue polling automatically. An input image can be supplied with `-i` or stdin.
 
-## text
-
-Generate text from a prompt.
-
-```bash
-ai text "explain quantum computing"
-ai text "summarize this" < notes.txt
-```
-
-### Options
-
-<Properties>
-  <Property name="-m, --model" type="string">
-    Model ID (`creator/model`). Comma-separated for multi-model.
-  </Property>
-  <Property name="-o, --output" type="path">
-    Output file path or directory.
-  </Property>
-  <Property name="-f, --format" type="md | txt" default="md">
-    Output format.
-  </Property>
-  <Property name="-n, --count" type="number" default="1">
-    Number of generations per model.
-  </Property>
-  <Property name="-p, --concurrency" type="number" default="4">
-    Max parallel generations.
-  </Property>
-  <Property name="--timeout" type="seconds" default="120">
-    Request timeout in seconds. Must be a positive integer.
-  </Property>
-  <Property name="-s, --system" type="string">
-    System prompt.
-  </Property>
-  <Property name="--max-tokens" type="number">
-    Maximum tokens to generate.
-  </Property>
-  <Property name="-t, --temperature" type="number">
-    Temperature (0–2).
-  </Property>
-  <Property name="-q, --quiet" type="boolean">
-    Suppress progress output.
-  </Property>
-  <Property name="--json" type="boolean">
-    Output metadata as JSON.
-  </Property>
-</Properties>
-
----
-
-## audio
-
-Generate speech from text or transcribe audio to text.
-
-```bash
-ai audio speak "Hello from AI Gateway"
-ai audio transcribe recording.mp3
-cat voice-note.mp3 | ai audio transcribe -o transcript.txt
-```
-
-### audio speak
-
-<Properties>
-  <Property name="-m, --model" type="string">
-    Speech model ID. Comma-separated for multi-model.
-  </Property>
-  <Property name="-o, --output" type="path">
-    Output file path or directory.
-  </Property>
-  <Property name="-f, --format" type="string" default="mp3">
-    Audio output format.
-  </Property>
-  <Property name="--voice" type="string">
-    Voice to use for speech generation.
-  </Property>
-  <Property name="--instructions" type="string">
-    Instructions for speech generation.
-  </Property>
-  <Property name="--speed" type="number">
-    Speech speed.
-  </Property>
-  <Property name="--language" type="code">
-    Language code, such as `en` or `fr`, or `auto`.
-  </Property>
-  <Property name="-n, --count" type="number" default="1">
-    Number of generations per model.
-  </Property>
-  <Property name="-p, --concurrency" type="number" default="4">
-    Max parallel generations.
-  </Property>
-  <Property name="--timeout" type="seconds" default="120">
-    Request timeout in seconds. Must be a positive integer.
-  </Property>
-  <Property name="-q, --quiet" type="boolean">
-    Suppress progress output.
-  </Property>
-  <Property name="--json" type="boolean">
-    Output metadata as JSON.
-  </Property>
-  <Property name="--no-play" type="boolean">
-    Disable audio playback after generation.
-  </Property>
-  <Property name="--no-waveform" type="boolean">
-    Disable accurate terminal waveform preview.
-  </Property>
-</Properties>
-
-`audio speak` accepts text from an argument or stdin:
-
-```bash
-echo "Ship the changelog" | ai audio speak -o changelog.mp3
-cat announcement.txt | ai audio speak --format wav -o announcement.wav
-```
-
-### audio transcribe
-
-<Properties>
-  <Property name="-m, --model" type="string">
-    Transcription model ID. Comma-separated for multi-model.
-  </Property>
-  <Property name="-o, --output" type="path">
-    Output file path or directory.
-  </Property>
-  <Property name="-f, --format" type="md | txt" default="txt">
-    Transcript output format.
-  </Property>
-  <Property name="-n, --count" type="number" default="1">
-    Number of transcriptions per model.
-  </Property>
-  <Property name="-p, --concurrency" type="number" default="4">
-    Max parallel transcriptions.
-  </Property>
-  <Property name="--timeout" type="seconds" default="120">
-    Request timeout in seconds. Must be a positive integer.
-  </Property>
-  <Property name="-q, --quiet" type="boolean">
-    Suppress progress output.
-  </Property>
-  <Property name="--json" type="boolean">
-    Output metadata as JSON.
-  </Property>
-</Properties>
-
-`audio transcribe` accepts a local path, `file://` URL, `http(s)://` URL, or piped audio:
-
-```bash
-ai audio transcribe meeting.mp3
-ai audio transcribe https://example.com/call.wav
-cat recording.mp3 | ai audio transcribe
-```
-
----
-
-## decide
-
-Ask named Boolean, Choice, and Score questions against shared stdin:
-
-```bash
-cat ticket.txt |
-  ai decide \
-    --boolean "refund=Refund requested?" \
-    --choice "team=Which team?" \
-    --choices "team=billing,support" \
-    --score "tone=How positive?" \
-    --levels "tone=angry,neutral,happy"
-
-ai decide --questions triage.json < ticket.json
-```
-
-Output is the SDK evaluation result as JSON, including named typed answers,
-probabilities, usage, provider metadata, and response information. Repeat question
-flags to ask more questions in one request.
-Text, JSON objects, and arrays remain one shared state.
-
-Use `-i, --images` to add images to the state, `--questions` for structured instructions and criteria, `--input auto|text|json`
-to control parsing, `--model` to choose one evaluation model, `--provider-options`
-for the SDK’s provider-specific settings, `--max-retries` or `--timeout` for request controls,
-and `--base-url`, `--scope`, or `--headers <json-file>` for Gateway connection settings.
-
-See [Decide](/docs/decide) for every flag, the question-file schema, probability
-semantics, and examples of using the answers in scripts. Valid evaluations exit
-zero even for false or uncertain answers; your code owns thresholds and routing.
-
----
-
-## models
-
-List available models from the AI Gateway, or show detailed info for one model.
-
-```bash
-ai models
-ai models --type image
-ai models --type evaluation
-ai models --creator openai --json
-ai models claude-opus-4.6
-ai models anthropic/claude-opus-4.6 --json
-```
-
-### Arguments
-
-<Properties>
-  <Property name="[model]" type="string">
-    Model ID or short name. Shows a detail card with context window, max
-    output, pricing (input, output, cache read/write, web search), release
-    date and per-provider latency, throughput and uptime.
-  </Property>
-</Properties>
-
-### Options
-
-<Properties>
-  <Property name="--type" type="text | image | video | audio | speech | transcription | evaluation">
-    Filter by modality (list mode only).
-  </Property>
-  <Property name="--creator" type="string">
-    Filter by creator (e.g. `openai`, `google`) (list mode only).
-  </Property>
-  <Property name="--json" type="boolean">
-    Output as JSON with descriptions.
-  </Property>
-</Properties>
-
-Models are fetched live from the AI Gateway.
-JSON preserves native metadata, including `video_capabilities`, `modalities`,
-and `supported_specifications`. Model discovery also accepts `--base-url`,
-`--scope`, and `--headers <json-file>` for Gateway connection settings.
-
----
-
-## Timeouts
-
-Requests that exceed the per-command timeout are aborted automatically:
-
-| Command | Timeout |
-| --- | --- |
-| `decide` | 30 seconds per evaluation request |
-| `text` | 120 seconds |
-| `image` | 300 seconds |
-| `video` | 600 seconds |
-| `audio speak` | 120 seconds |
-| `audio transcribe` | 120 seconds |
-
-Image and video generation use a longer timeout because models typically need more processing time.
-
-Use `--timeout <seconds>` to allow a longer request without changing models. The value must be a positive integer:
-
-```bash
-ai image --timeout 600 "a detailed sprite atlas"
-```
-
-## login
-
-Save an AI Gateway API key to `~/.config/ai-cli/auth.json`. In a terminal, `ai login` opens the API keys page and prompts for the key without echoing it. Otherwise it reads the key from stdin. The key is checked against AI Gateway before it is saved. `AI_GATEWAY_API_KEY` takes priority over the saved key.
-
-```bash
-ai login
-ai login --no-browser
-echo "$KEY" | ai login
-```
-
-## logout
-
-Delete the key saved by `ai login`.
-
-```bash
-ai logout
-```
-
-## Exit codes
-
-| Code | Meaning |
-| --- | --- |
-| `0` | Success |
-| `1` | Invalid input or request failure; all generations failed |
-| `2` | Partial generation failure (some succeeded, some failed) |
-
-
-## Cloudflare fork usage
-
-
-
-## image
-
-Generate images from a prompt.
-
-```bash
-ai image "a sunset over mountains"
-ai image "edit this" < photo.png
-```
-
-### Options
-
-<Properties>
-  <Property name="-m, --model" type="string">
-    Model ID. Comma-separated for multi-model.
-  </Property>
-  <Property name="-o, --output" type="path">
-    Output file path or directory.
-  </Property>
-  <Property name="-n, --count" type="number" default="1">
-    Number of images per model.
-  </Property>
-  <Property name="-p, --concurrency" type="number" default="4">
-    Max parallel generations.
-  </Property>
-  <Property name="--timeout" type="seconds" default="300">
-    Request timeout in seconds. Must be a positive integer.
-  </Property>
-  <Property name="--size" type="WxH">
-    Image size (e.g. `1024x1024`). Not supported by Gemini image models — use
-    `--aspect-ratio` instead.
-  </Property>
-  <Property name="--aspect-ratio" type="W:H">
-    Aspect ratio (e.g. `16:9`).
-  </Property>
-  <Property name="--quality" type="standard | hd">
-    Quality level (OpenAI models only).
-  </Property>
-  <Property name="--style" type="vivid | natural">
-    Style (OpenAI models only).
-  </Property>
-  <Property name="--no-preview" type="boolean">
-    Disable inline image preview.
-  </Property>
-  <Property name="-q, --quiet" type="boolean">
-    Suppress progress output.
-  </Property>
-  <Property name="--json" type="boolean">
-    Output metadata as JSON.
-  </Property>
-</Properties>
-
-Generated image files preserve the format returned by the selected model when
-the model reports one (for example, JPEG, WebP, or SVG). Quiver Arrow models
-are saved as SVG through the upstream Vercel route (`--gateway vercel`). In supported terminals, non-PNG images are converted to PNG
-for the inline Kitty graphics preview. SVG previews use a 512-pixel long edge
-and an opaque white background.
-
----
-
-## video
-
-Generate video from a prompt or image.
-
-```bash
-ai video "a spinning triangle"
-ai video "a cinematic landscape" --resolution 1920x1080
-ai video -m "fal-ai/minimax/h3-max" --duration 5 "a paper boat crosses a puddle"
-ai image "a dragon" | ai video "animate this"
-ai video -m "fal/fal-ai/wan/v2.2-5b/image-to-video" -i photo.jpg "animate this"
-```
-
-For MiniMax H3 Max through Fal, the CLI selects text-to-video or image-to-video from the input and handles Fal queue polling automatically. An input image can be supplied with `-i` or stdin.
-
-### Options
-
-The CLI saves resumable SDK video operations (including Fal and H3 Max) under `$XDG_STATE_HOME/ai-cli/video-jobs`, defaulting to `~/.local/state/ai-cli/video-jobs`. It prints a recovery command after submission:
+A blocking `ai video` run saves resumable SDK video operations (including Fal and H3 Max) under `$XDG_STATE_HOME/ai-cli/video-jobs`, defaulting to `~/.local/state/ai-cli/video-jobs`. It prints a recovery command after submission:
 
 ```bash
 ai video --resume /path/to/job.json --timeout 1800 -o video.mp4
@@ -598,47 +237,13 @@ Resume checks/downloads the same operation without another submission or model f
 
 For Fal's [Wan 2.2 5B image-to-video model](https://fal.ai/models/fal-ai/wan/v2.2-5b/image-to-video/api), the CLI pads an input image to the nearest supported frame (16:9, 9:16 or 1:1) when `--aspect-ratio` is omitted. It repeats edge pixels so the whole original image stays visible, then sends the ratio explicitly. For example, a 1024×768 image becomes 1376×774 at 16:9. URL images are downloaded for this preparation. If you specify a supported ratio, the CLI leaves the image unchanged; Fal may center-crop it. An unsupported explicit ratio fails before submission. Other video models are unchanged.
 
-<Properties>
-  <Property name="-m, --model" type="string">
-    Model ID. Comma-separated for multi-model.
-  </Property>
-  <Property name="-o, --output" type="path">
-    Output file path or directory.
-  </Property>
-  <Property name="-n, --count" type="number" default="1">
-    Number of videos per model.
-  </Property>
-  <Property name="-p, --concurrency" type="number" default="2">
-    Max parallel generations.
-  </Property>
-  <Property name="--timeout" type="seconds" default="300">
-    Request timeout in seconds. Must be a positive integer.
-  </Property>
-  <Property name="--aspect-ratio" type="W:H">
-    Aspect ratio (e.g. `16:9`).
-  </Property>
-  <Property name="--resolution" type="WxH">
-    Video resolution (e.g. `1920x1080` for 1080p). Supported resolutions vary
-    by model.
-  </Property>
-  <Property name="--resume" type="job-file">
-    Resume a saved operation with its original gateway. Generation inputs cannot be changed.
-  </Property>
-  <Property name="--duration" type="seconds">
-    Duration in seconds.
-  </Property>
-  <Property name="--no-preview" type="boolean">
-    Disable inline video frame preview.
-  </Property>
-  <Property name="-q, --quiet" type="boolean">
-    Suppress progress output.
-  </Property>
-  <Property name="--json" type="boolean">
-    Output metadata as JSON.
-  </Property>
-</Properties>
+## Media migration
 
----
+- `--count` becomes `--n`; `-n` remains. Counts use SDK batching instead of separate one-output jobs.
+- Image `--image` becomes `--images`; `-i` remains. Video retains SDK `--image`.
+- Video `--start-frame` / `--end-frame` become `--frame-images` with `first_frame` / `last_frame` JSON entries.
+- Image `--quality` / `--style` move to their provider's JSON options. DALL·E's `standard`/`hd` and `vivid`/`natural` values are not universal image settings.
+- Image/video JSON uses `elapsedMs`, per-model results, `images`/`videos` artifact arrays, and SDK diagnostics. Multiple outputs always go to separate files, including when stdout is piped. Use `--json` for a machine-readable manifest.
 
 ## text
 
@@ -792,20 +397,20 @@ cat recording.mp3 | ai audio transcribe
 
 ---
 
-## evaluate
+## decide
 
-Ask named Boolean, Choice, and Score questions against shared stdin:
+Use `--gateway vercel` for typed decisions with Jev. `ai evaluate` remains an alias. Questions can share text, JSON and images.
 
 ```bash
 cat ticket.txt |
-  ai evaluate --gateway vercel \
+  ai decide --gateway vercel \
     --boolean "refund=Refund requested?" \
     --choice "team=Which team?" \
     --choices "team=billing,support" \
     --score "tone=How positive?" \
     --levels "tone=angry,neutral,happy"
 
-ai evaluate --gateway vercel --questions triage.json < ticket.json
+ai decide --gateway vercel --questions triage.json < ticket.json
 ```
 
 Output is the SDK evaluation result as JSON, including named typed answers,
@@ -813,11 +418,12 @@ probabilities, usage, provider metadata, and response information. Repeat questi
 flags to ask more questions in one request.
 Text, JSON objects, and arrays remain one shared state.
 
-Use `--questions` for structured instructions and criteria, `--input auto|text|json`
+Use `-i, --images` to add images to the state, `--questions` for structured instructions and criteria, `--input auto|text|json`
 to control parsing, `--model` to choose one evaluation model, `--provider-options`
-for the SDK’s provider-specific settings, and `--max-retries` or `--timeout` for request controls.
+for the SDK’s provider-specific settings, `--max-retries` or `--timeout` for request controls,
+and `--base-url`, `--scope`, or `--headers <json-file>` for Gateway connection settings.
 
-See [Evaluate](/docs/evaluate) for every flag, the question-file schema, probability
+See [Decide](/docs/decide) for every flag, the question-file schema, probability
 semantics, and examples of using the answers in scripts. Valid evaluations exit
 zero even for false or uncertain answers; your code owns thresholds and routing.
 
@@ -829,6 +435,7 @@ Show configured providers and defaults, or browse live catalogs with full model 
 
 ```bash
 ai models
+ai models --preferred --json
 ai models --free
 ai models --provider openrouter --search gemini
 ai models --type image --limit 50
@@ -859,6 +466,9 @@ ai models --gateway vercel --type evaluation
   <Property name="--free" type="boolean">
     OpenRouter zero-price text models, Google free-tier eligible models, and Workers AI images with verified free-only billing. Provider billing and quota conditions apply.
   </Property>
+  <Property name="--preferred" type="boolean">
+    List saved aliases and provider routes offline. Combine with `--json` for scripts.
+  </Property>
   <Property name="--best" type="boolean">
     Show saved best choices; combine with --free for best-free choices.
   </Property>
@@ -880,7 +490,7 @@ Cloudflare discovery uses stored provider keys. Replicate starts with one catalo
 
 ## Gateway and provider options
 
-Every generation command above accepts these options after its command name:
+Text, image, video, speech and transcription commands accept the following options.
 
 <Properties>
   <Property name="--gateway" type="cloudflare | vercel">
@@ -901,37 +511,7 @@ ai audio transcribe --provider fal -m fal-ai/wizper recording.mp3
 
 Provider selection requires `--model` or a selection flag and is Cloudflare-only. `--provider openrouter -m openrouter/free` is equivalent to the full route ID `-m openrouter/openrouter/free`.
 
----
-
-## Timeouts
-
-Requests that exceed the per-command timeout are aborted automatically:
-
-| Command | Timeout |
-| --- | --- |
-| `evaluate` | 30 seconds per evaluation request |
-| `text` | 120 seconds |
-| `image` | 300 seconds |
-| `video` | 300 seconds |
-| `audio speak` | 120 seconds |
-| `audio transcribe` | 120 seconds |
-
-Image and video generation use a longer timeout because models typically need more processing time.
-
-Use `--timeout <seconds>` to allow a longer request without changing models. The value must be a positive integer:
-
-```bash
-ai image --timeout 600 "a detailed sprite atlas"
-```
-
-## Exit codes
-
-| Code | Meaning |
-| --- | --- |
-| `0` | Success |
-| `1` | Invalid input or request failure; all generations failed |
-| `2` | Partial failure (some succeeded, some failed) |
-
+With `--gateway vercel`, model discovery accepts `--base-url`, `--scope`, and `--headers <json-file>`. JSON preserves the gateway’s native metadata, including `video_capabilities`, `modalities`, and `supported_specifications`.
 
 ## Model selection and diagnostics
 
@@ -946,7 +526,7 @@ ai gateways
 ai providers
 ai doctor
 ai doctor --probe --model google/gemini-3.8-flash
-ai providers google/gemni-2.5-flash-lite
+ai providers google/gemini-2.5-flash-lite
 ```
 
 `gateways` shows override choices. `providers` lists configured hosts, or matching alternatives when given a full model ID; use `--type video` for media alternatives. `doctor` checks setup/catalog access, supports `--provider` and `--gateway`, and only sends inference with `--probe`. A probe may incur cost. `--model` requires `--probe`; failed checks produce a nonzero exit code. Each diagnostic command supports `--json`. Recoverable failures try the ordered saved routes once each. Use `--fallbacks <routes>` to set the order or `--no-fallback` to disable recovery. JSON records every attempt and the successful route; exhausted failures exit nonzero.
@@ -954,3 +534,54 @@ ai providers google/gemni-2.5-flash-lite
 `ai providers --all` shows a compact overview without requiring credentials. Add `--details` for authentication, billing notes, full provider catalogs, canonical pricing links and sources. JSON retains the complete metadata. Workers AI integration is disabled by choice. Its retained image adapter uses Cloudflare-hosted FLUX.1 Schnell through the existing gateway; ordinary generation requires a verified free plan or Workers AI spending cap; `--free` requires the free plan. Check it with `ai doctor --provider workers-ai`.
 
 Human output uses bold provider names, terminal colors and grouped command examples. Capability lists are under `ai providers --details`; JSON retains them. Piped output is plain text; set `NO_COLOR=1` to disable terminal styling.
+
+## Timeouts
+
+Requests that exceed the per-command timeout are aborted automatically:
+
+| Command | Timeout |
+| --- | --- |
+| `decide` | 30 seconds per evaluation request |
+| `text` | 120 seconds |
+| `image` | 300 seconds |
+| `video` | 600 seconds |
+| `audio speak` | 120 seconds |
+| `audio transcribe` | 120 seconds |
+
+Image and video generation use a longer timeout because models typically need more processing time.
+
+Use `--timeout <seconds>` to allow a longer request without changing models. The value must be a positive integer:
+
+```bash
+ai image --timeout 600 "a detailed sprite atlas"
+```
+
+## mcp
+
+Run `ai mcp` to expose the CLI to an MCP client over stdio. The default profile includes text, image, decide and models. Use `--profile all` to include asynchronous video and audio tools. See [MCP setup](/docs/mcp).
+
+## login
+
+Save a Vercel AI Gateway API key to `~/.config/ai-cli/auth.json`. In a terminal, `ai login` opens the API keys page and prompts for the key without echoing it. Otherwise it reads the key from stdin. The key is checked against AI Gateway before it is saved. `AI_GATEWAY_API_KEY` takes priority over the saved key.
+
+```bash
+ai login
+ai login --no-browser
+echo "$KEY" | ai login
+```
+
+## logout
+
+Delete the key saved by `ai login`.
+
+```bash
+ai logout
+```
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Success |
+| `1` | Invalid input or request failure; all generations failed |
+| `2` | Partial generation failure (some succeeded, some failed) |

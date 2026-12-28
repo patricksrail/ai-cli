@@ -1,6 +1,6 @@
 ---
 date_created: 2026-08-30
-date_updated: 2026-09-23
+date_updated: 2026-12-28
 summary: Verified Cloudflare BYOK account state, provider tests, costs, limitations, and maintenance notes for the ai-cli fork.
 related:
   - CLAUDE.md
@@ -11,7 +11,13 @@ related:
 
 # Cloudflare BYOK Fork Handoff
 
-## Outcome
+## Latest checkout (2026-12-28)
+
+This fork includes [CLI 0.9.2](https://github.com/vercel-labs/ai-cli/releases/tag/v0.9.2) and the [December MCP update](https://github.com/vercel-labs/ai-cli/pull/138). The Mac launcher installs changed dependencies and rebuilds changed sources. Git updates still require a pull. Use `ai --version` for the CLI and [package.json](packages/ai-cli/package.json) for SDK versions.
+
+`ai doctor` reached all five configured catalogs. Live text passed with OpenRouter GPT-5.6 Luna and Google Gemini 2.5 Flash-Lite. Fal reported exhausted credit on both saved image routes. An explicit Replicate Flux Schnell fallback succeeded on a separate test. No model preferences changed. See [Learnings](LEARNINGS.md#video-adapter-types-and-provider-balances-2026-12-28).
+
+## Original setup (2026-08-30)
 
 This repository is a GitHub fork of `vercel-labs/ai-cli` at `patricksrail/ai-cli`. `origin` points to Patrick's fork and `upstream` points to Vercel Labs. Before this default-and-documentation batch, `main` was at `babf4fb`, two commits ahead of upstream `4300c94`; the Cloudflare-default feature baseline ends at `79bdc31`, three commits ahead of that upstream commit. The fork preserves the upstream command layer and makes Cloudflare AI Gateway the default backend; Vercel remains available with `AI_CLI_GATEWAY=vercel`. Follow `docs/upstream-sync.md` for future source updates.
 

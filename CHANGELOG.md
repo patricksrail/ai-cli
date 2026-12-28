@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Cloudflare fork — 2026-12-28
+
+- Recover the December merge through upstream `fcdf85b`, including concurrent MCP requests and automatic Mac checkout rebuilds.
+- Keep `ai video --resume` on the saved route. Reject a conflicting fallback list before polling and skip saved fallback preferences.
+- Update the AI SDK to 7.1.21, align the provider adapters, and use the shared SDK video type for all gateways. Update Sharp and Undici within their current release lines.
+- Consolidate the fork and upstream command guides. Document the 600-second video timeout, image flag migration, preferred aliases over MCP and cross-provider image fallback.
+
 ### Cloudflare fork — 2026-12-03
 
 - Merge upstream CLI 0.9.2 and advance AI SDK to 7.1.0 with current provider adapters; retain Cloudflare BYOK, cheap model selection, search opt-in, and saved video recovery.

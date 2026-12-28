@@ -213,12 +213,20 @@ export function registerVideoCommand(program: Command) {
           opts.resolution ||
           opts.duration ||
           opts.frameImages ||
-          opts.inputReferences
+          opts.inputReferences ||
+          opts.best ||
+          opts.cheapest ||
+          opts.free ||
+          opts.provider ||
+          opts.fallbacks
         )
           throw new Error(
             "--resume accepts output, timeout and display options; generation inputs cannot change an existing job"
           );
+        // The saved operation belongs to one provider. Ignore any fallback
+        // list saved in preferences, including when that provider is offline.
         opts.model = resumed.model;
+        opts.fallback = false;
       }
       const { settings, request } = await generationInputs(prompt, opts);
       const catalog = await mediaCatalog(

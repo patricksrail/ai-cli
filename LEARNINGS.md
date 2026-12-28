@@ -1,6 +1,6 @@
 ---
 date_created: 2026-08-29
-date_updated: 2026-09-21
+date_updated: 2026-12-28
 summary: Verified authenticated Cloudflare BYOK routing and provider-native media behavior for ai-cli.
 related:
   - https://developers.cloudflare.com/ai-gateway/usage/rest-api/
@@ -143,3 +143,9 @@ Verified on macOS with the existing Wan 2.2 5B image-to-video job: a 1024×768 s
 Patrick chose to preserve the source by padding. Before this endpoint's submission, the CLI now chooses the nearest supported ratio, uses [Sharp edge extension](https://sharp.pixelplumbing.com/api-resize/#extend) to keep all source pixels, and sends the chosen ratio explicitly. Local tests verified exact source-pixel preservation and the CLI-to-SDK-to-Fal request body; the original image was visually inspected. This has not yet been verified by a new paid Wan inference. When a caller supplies a ratio, leave the image alone; Fal may crop. Reject unsupported explicit ratios before POST.
 
 The first Bun production build bundled Sharp's JavaScript but could not locate its native darwin-arm64 binary, causing even `ai --version` to crash. Mark `sharp` external in `bun build`; the declared runtime dependency then resolves its native package normally. Always smoke-test the installed built command after adding a native dependency.
+
+## Video adapter types and provider balances (2026-12-28)
+
+On macOS with Bun 1.3.5 and AI SDK 7.1.21, typing the video factory from `vercelGateway.video` caused TS2322 for Fal, Google and Replicate. Each adapter now describes its own provider options. Use the SDK’s shared [video model interface](https://github.com/vercel/ai/tree/main/packages/provider/src/video-model/v4) for the factory and Fal queue adapter. Keep the type-only dependency on `@ai-sdk/provider` aligned with the installed adapters.
+
+Catalog access can succeed even when inference is blocked. Fal returned [a balance lock](https://fal.ai/dashboard/billing) on both saved image routes. In a separate live call with an explicit [Replicate Flux Schnell](https://replicate.com/black-forest-labs/flux-schnell) fallback, the CLI recorded Fal’s rejected submission, then saved a valid WebP through Replicate. Use `--no-fallback` to check one host and inspect `results[].attempts` when testing recovery. Never treat a failed poll as permission to submit again.

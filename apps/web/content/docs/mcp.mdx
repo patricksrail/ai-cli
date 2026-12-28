@@ -1,10 +1,9 @@
 ---
 title: MCP
-description: Run ai-cli as a stdio MCP server with typed tools for every command.
+description: Run ai-cli as a stdio MCP server with tools for generation, model discovery and typed decisions.
 ---
 
-`ai mcp` starts a stdio MCP server that exposes every `ai` command as a typed
-tool. It speaks newline-delimited JSON-RPC 2.0 over stdin and stdout, serves the
+`ai mcp` lets an MCP client call selected CLI commands as typed tools. It speaks newline-delimited JSON-RPC 2.0 over stdin and stdout, serves the
 MCP 2026-07-28 protocol, and keeps serving clients that use the `initialize`
 handshake from 2025-11-25 or older. Diagnostics go to stderr.
 
@@ -18,10 +17,9 @@ ai mcp --profile all
 
 ## Setup
 
-The server reads your key from its environment, like every `ai` command. Set
-`AI_GATEWAY_API_KEY` in your MCP client's config, as below. Many clients do not
-pass your shell environment to MCP servers. The key is never a tool input, so
-agents cannot read it or send it elsewhere.
+The fork defaults to Cloudflare. On Patrick’s Mac, point the client at `~/.local/bin/ai` using its full path and pass `mcp` as the argument. The launcher loads Cloudflare credentials. Other installations need `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_GATEWAY_TOKEN` in the server environment. Provider keys stay in Cloudflare.
+
+The server inherits `AI_CLI_GATEWAY`. A tool can explicitly choose a backend with its `gateway` input. For Jev decisions select `vercel` and configure a Vercel key with `ai login` or `AI_GATEWAY_API_KEY`. Keep credentials out of tool arguments.
 
 fx (`~/.fx/mcp.json`):
 
@@ -32,7 +30,7 @@ fx (`~/.fx/mcp.json`):
       "type": "local",
       "command": ["ai", "mcp"],
       "environment": {
-        "AI_GATEWAY_API_KEY": "your-vercel-ai-gateway-api-key",
+        "AI_CLI_GATEWAY": "cloudflare",
         "AI_CLI_OUTPUT_DIR": "/absolute/output/dir"
       }
     }
@@ -49,7 +47,7 @@ Other clients (`mcpServers`):
       "command": "ai",
       "args": ["mcp"],
       "env": {
-        "AI_GATEWAY_API_KEY": "your-vercel-ai-gateway-api-key",
+        "AI_CLI_GATEWAY": "cloudflare",
         "AI_CLI_OUTPUT_DIR": "/absolute/output/dir"
       }
     }
@@ -67,7 +65,7 @@ opencode (`opencode.json`):
       "type": "local",
       "command": ["ai", "mcp"],
       "environment": {
-        "AI_GATEWAY_API_KEY": "your-vercel-ai-gateway-api-key",
+        "AI_CLI_GATEWAY": "cloudflare",
         "AI_CLI_OUTPUT_DIR": "/absolute/output/dir"
       },
       "timeout": 600000
@@ -79,18 +77,20 @@ opencode (`opencode.json`):
 Claude Code:
 
 ```bash
-claude mcp add ai -e AI_GATEWAY_API_KEY=your-vercel-ai-gateway-api-key -e AI_CLI_OUTPUT_DIR=/absolute/output/dir -- ai mcp
+claude mcp add ai -e AI_CLI_GATEWAY=cloudflare -e AI_CLI_OUTPUT_DIR=/absolute/output/dir -- ai mcp
 ```
 
 Codex:
 
 ```bash
-codex mcp add ai --env AI_GATEWAY_API_KEY=your-vercel-ai-gateway-api-key --env AI_CLI_OUTPUT_DIR=/absolute/output/dir -- ai mcp
+codex mcp add ai --env AI_CLI_GATEWAY=cloudflare --env AI_CLI_OUTPUT_DIR=/absolute/output/dir -- ai mcp
 ```
 
 | Variable | Purpose |
 | --- | --- |
-| `AI_GATEWAY_API_KEY` | Vercel AI Gateway API key. Required. |
+| `AI_CLI_GATEWAY` | Default backend for tool calls. Defaults to `cloudflare`. |
+| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_AI_GATEWAY_TOKEN` | Cloudflare gateway credentials. See [Installation](/docs/installation#gateway-access). |
+| `AI_GATEWAY_API_KEY` | Vercel key for calls that explicitly select Vercel. Takes precedence over a key saved by `ai login`. |
 | `AI_CLI_OUTPUT_DIR` | Absolute directory for generated files. Without it, files land in each call's `cwd`. |
 | `AI_CLI_MCP_DRAIN_TIMEOUT_MS` | How long `shutdown` waits for in-flight tool calls, in milliseconds (default `30000`). |
 | `AI_GATEWAY_BASE_URL`, `AI_GATEWAY_TEAM_ID_OR_SLUG` | Optional Gateway overrides. Agents cannot set these. |
@@ -112,6 +112,8 @@ tool calls after 30 seconds unless `timeout` is raised, as in the example.
 | `audio_transcribe` | media | `ai audio transcribe` |
 
 `media` contains the four media tools. `all` contains all eight tools.
+
+To get the same saved aliases as `ai models --preferred --json`, call the `models` tool with `{"preferred": true}`. This reads local preferences without a catalog request.
 
 ## Protocol versions
 
@@ -177,6 +179,8 @@ Every tool also accepts these inputs:
 
 ## Decide
 
+Set `gateway` to `vercel` for this tool or start the server with `AI_CLI_GATEWAY=vercel`.
+
 `decide` takes a non-empty `questions` array. Each question has an `id`,
 `type`, and `question`. `type` is `boolean`, `choice`, or `score`. A `choice`
 requires `choices`; a `score` requires `levels`. IDs must not contain `=`, and
@@ -184,6 +188,7 @@ choices and levels must not contain commas.
 
 ```json
 {
+  "gateway": "vercel",
   "questions": [
     {
       "id": "refund",

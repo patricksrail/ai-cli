@@ -2,24 +2,28 @@
 
 This is Patrick's fork of [vercel-labs/ai-cli](https://github.com/vercel-labs/ai-cli). It keeps the upstream command surface and Vercel AI SDK, but makes an authenticated Cloudflare AI Gateway the default and keeps provider credentials in Cloudflare rather than in the CLI environment.
 
-## Checkout update (2026-12-03)
+## What changed in 0.9.2
 
-This fork includes upstream CLI 0.9.2 and AI SDK 7.1.0. Upstream itself currently pins SDK 7.0.139; CLI and SDK versions are independent.
+This fork includes [upstream 0.9.2](https://github.com/vercel-labs/ai-cli/releases/tag/v0.9.2) and [concurrent MCP requests](https://github.com/vercel-labs/ai-cli/pull/138). `ai --version` reports the CLI version. See the [CLI package manifest](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/package.json) for the separate AI SDK and provider versions.
 
-On Patrick's Mac, `ai` points to `scripts/mac-ai.mjs`. It loads Cloudflare auth and checks this checkout before running: changed dependencies trigger `bun install --frozen-lockfile`; changed sources trigger a rebuild. A failed refresh stops the command. It does not fetch Git automatically. After pulling or editing this checkout, the next `ai` invocation uses those files.
+On Patrick’s Mac, `ai` runs `scripts/mac-ai.mjs`. It loads Cloudflare credentials from the shared environment file, installs changed dependencies from the lockfile, and rebuilds changed sources before running. A failed refresh stops the command. To update the checkout, run `git pull --ff-only` on your fork’s `main` branch. The launcher never fetches Git automatically.
 
 ```sh
 ai --version
-# Cheap live smoke: two tiny text calls and a 512px Sana image.
-bun run smoke:live
-# Submit without holding the terminal open, then check/download the same job.
+ai models --preferred --json
+ai doctor
+# Optional paid video. Start once, then check until the job completes.
 ai video start -m replicate/prunaai/p-video -o operation.json "a red circle"
+ai video status operation.json
 ai video status operation.json --download -o result.mp4
 ```
 
-`video start/status` use the SDK's public asynchronous APIs. Existing `ai video --resume <file>` recovery files remain supported. Video accepts `--frame-images` and `--input-references` JSON files; image uses `--images`, `--mask`, `--n`, and native SDK batching. The fork retains `--image` and `--count` aliases. `ai decide` replaces `evaluate` (still an alias) and requires `--gateway vercel`. `ai mcp` exposes CLI commands as tools; configure its gateway in the server environment.
+- `ai video` waits up to 600 seconds by default. Use `ai video status` with an operation file from `ai video start`. Use `ai video --resume` with the recovery file printed by a blocking run.
+- `ai image` accepts `--images` and `--mask`. Image and video commands use `--n` for batching. The fork keeps the old `--image` and `--count` aliases. For image quality and style, pass a provider-specific JSON file with `--provider-options`.
+- `ai decide --gateway vercel` accepts images and typed questions. `ai evaluate` remains an alias.
+- `ai mcp` exposes CLI tools over stdio to an MCP client. Use `ai mcp --profile all` to include video and audio. See [MCP setup](../../apps/web/content/docs/mcp.mdx).
 
-The smoke script disables fallback and search, verifies both text and decoded image output, and prints the temporary artifact directory. The choices are your saved low-cost preferences, not a claim that they are the cheapest models on the market. Video/audio are not part of this routine smoke.
+To test live generation from this checkout, `bun run smoke:live` spends a small amount of provider credit on two text requests and one 512×512 Sana image. It disables fallback and search, checks both replies and the image dimensions, and prints the temporary output directory.
 
 ## Start here
 
@@ -59,7 +63,7 @@ The [fork guide](src/fork/README.md) maps our customizations and documentation. 
 
 ## Install this fork
 
-Requires Bun and Node.js 22+.
+Use Bun 1.3.5 and Node.js 24 or later for this workspace. The built CLI runs on Node.js 22 or later.
 
 ```bash
 git clone https://github.com/patricksrail/ai-cli.git
@@ -118,7 +122,7 @@ ai audio transcribe recording.mp3
 ai models                          # configured providers and defaults
 ai models --free                   # OpenRouter free + Google free-tier models
 ai models --provider openrouter --search gemini
-ai evaluate --gateway vercel --boolean "refund=Refund requested?" < ticket.txt
+ai decide --gateway vercel --boolean "refund=Refund requested?" < ticket.txt
 ```
 
 ### Piping and References
@@ -126,7 +130,7 @@ ai evaluate --gateway vercel --boolean "refund=Refund requested?" < ticket.txt
 ```bash
 ai image "a dragon" | ai video "animate this"
 ai video -i input.png "animate this"
-ai image --image reference.png "make a sticker in this style"
+ai image --images reference.png "make a sticker in this style"
 ai image -i sketch.png -i palette.jpg "render this product concept"
 ai text --image screenshot.png "what is broken in this UI?"
 cat photo.png | ai text "describe this image"
@@ -145,9 +149,9 @@ Generation commands support:
 --gateway <name>        cloudflare (default) or vercel; overrides AI_CLI_GATEWAY
 --provider <name>       openrouter, google, openai, fal, replicate (use -m or a selection flag)
 -o, --output <path>      Output file path or directory
--n, --count <n>          Number of generations per model (default: 1)
+-n, --count <n>          Outputs per model (default: 1). Image and video also accept --n
 -p, --concurrency <n>    Max parallel generations (default: 4, video: 2)
---timeout <seconds>      Request timeout in seconds (default: text/audio 120, image/video 300)
+--timeout <seconds>      Request timeout in seconds (default: text/audio 120, image 300, video 600)
 -q, --quiet              Suppress progress output
 --json                   Output metadata as JSON
 ```
@@ -166,15 +170,15 @@ On the default Cloudflare backend, `openai/...`, `google/...`, `openrouter/...`,
 
 Model IDs must contain printable ASCII characters without spaces. This applies to both `--model` values and the `AI_CLI_*_MODEL` environment variables.
 
-### evaluate
+### decide
 
-Evaluation requires `--gateway vercel` (or `AI_CLI_GATEWAY=vercel`) and `AI_GATEWAY_API_KEY`; Jev has no configured Cloudflare BYOK adapter.
+Use `--gateway vercel` or `AI_CLI_GATEWAY=vercel` for Jev. Supply a Vercel key through `AI_GATEWAY_API_KEY` or `ai login`. The `evaluate` alias still works.
 
 Evaluate named Boolean, Choice, and Score questions using AI SDK evaluation models:
 
 ```bash
 cat ticket.txt |
-  ai evaluate --gateway vercel \
+  ai decide --gateway vercel \
     --boolean "refund=Refund requested?" \
     --choice "team=Which team?" \
     --choices "team=billing,support" \
@@ -192,7 +196,7 @@ ask more questions in the same request.
 - Score returns a fractional position on ordered levels, starting at zero, and
   a distribution when available. Jev uses the probability-weighted mean.
 
-The command calls AI SDK's `experimental_evaluate`: stdin maps to `state`,
+The command calls AI SDK's `experimental_decide`: stdin maps to `state`,
 and typed flags build its named `questions`. `--choices` creates a Choice
 `criteria` map; `--levels` creates a Score `criteria` array. The file form uses
 the SDK question schema directly. Jev is the default evaluation model; other
@@ -223,8 +227,8 @@ For richer criteria, save a named question map to `triage.json`:
 ```
 
 ```bash
-ai evaluate --gateway vercel --questions triage.json < ticket.json
-ai evaluate --gateway vercel --boolean "refund=Refund requested?" < ticket.txt |
+ai decide --gateway vercel --questions triage.json < ticket.json
+ai decide --gateway vercel --boolean "refund=Refund requested?" < ticket.txt |
   jq -e '.answers.refund.probability >= 0.9'
 ```
 
@@ -243,6 +247,7 @@ Files and inline questions can be combined; duplicate IDs are errors.
 --score <id=question>      Ordered-score question (repeatable)
 --levels <id=low,...,high> Score levels for the named question (repeatable)
 --questions <path>        JSON file of named typed questions
+-i, --images <path-or-url> Add an image to the decision input (repeatable)
 -m, --model <id>          One evaluation model (default: typesafe-ai/jev)
 --input <format>          auto, text, or json (default: auto)
 --provider-options <path> JSON object of provider names to option objects
@@ -265,7 +270,7 @@ Stdin is buffered through EOF. Auto mode tries one complete JSON value, then
 text. Malformed JSON-looking input fails; use `--input text` for literal logs.
 JSON state must be a string, object, or array. Empty stdin and binary input fail;
 explicit empty JSON objects, arrays, and strings are valid. To read JSONL as a
-shared array, use `jq -s . tickets.jsonl | ai evaluate --gateway vercel --questions triage.json`.
+shared array, use `jq -s . tickets.jsonl | ai decide --gateway vercel --questions triage.json`.
 Provider context limits apply; input and questions are never silently split or truncated.
 
 Valid evaluations exit `0`, including false and uncertain answers. Input errors,
@@ -285,24 +290,25 @@ Adding context can clarify a question without making the model a reliable calcul
 Validate questions and probability thresholds against positive and negative examples,
 including quotations and negations. A high probability can still be a wrong judgment.
 
-Requires `AI_GATEWAY_API_KEY` with access to the evaluation provider. Override
+Use a Vercel key with access to the evaluation provider. Override
 the default with `AI_CLI_EVALUATION_MODEL` or `-m`; `-m jev` resolves to
-`typesafe-ai/jev`. Discover models with `ai models --type evaluation`.
+`typesafe-ai/jev`. Discover models with `ai models --gateway vercel --type evaluation`.
 
-See [Evaluate](https://ai-cli.dev/docs/evaluate) for the complete interface.
+See [Decide](https://ai-cli.dev/docs/decide) for the complete interface.
 
 ### image
 
 ```
--i, --image <path-or-url> Reference image path or URL (repeatable)
+-i, --images <path-or-url> Reference image path or URL (repeatable)
+--mask <path-or-url>      Mask for an edit with a reference image
 --size <WxH>             Image size (e.g. 1024x1024)
 --aspect-ratio <W:H>     Aspect ratio (e.g. 16:9)
---quality <level>        Quality (standard, hd)
---style <style>          Style (vivid, natural)
+--provider-options <path> JSON with model-specific settings such as quality or style
+--max-images-per-call <n> Maximum images per SDK request
 --no-preview             Disable inline image preview
 ```
 
-Reference images can be local paths, `file://` URLs, `http(s)://` URLs or data URLs. You can repeat `--image` to pass multiple references, and you can still pipe one image through stdin:
+Reference images can be local paths, `file://` URLs, `http(s)://` URLs or data URLs. You can repeat `--images` to pass multiple references, and you can still pipe one image through stdin:
 
 ```bash
 cat input.png | ai image -i style.png "combine the subject with this style"
@@ -321,11 +327,15 @@ Quiver Arrow image models generate SVG through the upstream Vercel route (`--gat
 --aspect-ratio <W:H>     Aspect ratio (e.g. 16:9)
 --resolution <WxH>       Video resolution (e.g. 1920x1080 for 1080p)
 --duration <seconds>     Duration in seconds
+--frame-images <path>    JSON specifying first_frame and/or last_frame images
+--input-references <path> JSON array of model-supported reference inputs
+--poll-interval-ms <ms>  Interval between status checks
+--poll-timeout-ms <ms>   Polling deadline (defaults to --timeout in milliseconds)
 --resume <job-file>      Resume an existing job without another submission
 --no-preview             Disable inline video frame preview
 ```
 
-Image inputs can be local paths, `file://` URLs, `http(s)://` URLs or data URLs. Video generation accepts one input image, provided either through `--image` or piped stdin:
+Image inputs can be local paths, `file://` URLs, `http(s)://` URLs or data URLs. Use `--image` or piped stdin for a single image. Models that support multiple inputs can use [frame and reference files](../../apps/web/content/docs/commands.mdx#video).
 
 ```bash
 ai video -i input.png "animate this"
@@ -335,7 +345,7 @@ ai video -m "fal-ai/minimax/h3-max" -i input.png "slowly dolly toward the subjec
 ai video -m "fal/fal-ai/wan/v2.2-5b/image-to-video" -i input.png "animate this"
 ```
 
-The H3 Max provider model selects Fal's documented [text-to-video](https://fal.ai/models/minimax/h3-max/text-to-video/api) or image-to-video endpoint from the input and handles queue submission, polling, and result retrieval inside the CLI. The exact endpoint forms, such as `fal/minimax/h3-max/text-to-video`, remain valid. Resolution support is model-dependent; H3 Max accepts 480p or 768p output, selected with a matching height such as `854x480` or `1366x768`.
+The H3 Max provider model selects Fal's documented [text-to-video](https://fal.ai/models/minimax/h3-max/text-to-video/api) or [image-to-video](https://fal.ai/models/minimax/h3-max/image-to-video/api) endpoint from the input and handles queue submission, polling, and result retrieval inside the CLI. The exact endpoint forms, such as `fal/minimax/h3-max/text-to-video`, remain valid. Resolution support is model-dependent; H3 Max accepts 480p or 768p output, selected with a matching height such as `854x480` or `1366x768`.
 
 Video jobs that support the SDK start/status interface save a private recovery file under `$XDG_STATE_HOME/ai-cli/video-jobs` (default: `~/.local/state/ai-cli/video-jobs`). This includes native Fal video models and publisher endpoints such as H3 Max. The CLI prints the exact resume command as soon as the operation is saved. Files contain the model, gateway and provider operation, without prompts, input images or auth headers. Keep them private; completed handles are retained so a failed download/output write can be recovered. Delete a handle when you no longer need it.
 
@@ -343,7 +353,7 @@ Video jobs that support the SDK start/status interface save a private recovery f
 ai video --resume /path/from/the/printed/command.json --timeout 1800 -o video.mp4
 ```
 
-Resume only polls/downloads that same job; it never starts a replacement or uses fallback models. It requires the original gateway and provider access, and does not need the original prompt/image. A client timeout or Ctrl-C stops waiting, without cancelling the provider job. The explicit timeout controls the whole wait; the SDK's separate ten-minute polling cap is disabled. Fal's `COMPLETED` status can also mean failure: the CLI retrieves the result and reports its validation error. See [Fal queue lifecycle](https://fal.ai/docs/documentation/model-apis/inference/queue) and [AI SDK video polling](https://ai-sdk.dev/docs/ai-sdk-core/video-generation).
+Resume only polls/downloads that same job; it never starts a replacement or uses fallback models. It requires the original gateway and provider access, and does not need the original prompt/image. A client timeout or Ctrl-C stops waiting, without cancelling the provider job. The `--timeout` value covers the entire wait and download. Polling uses the same deadline unless you set `--poll-timeout-ms`. Fal's `COMPLETED` status can also mean failure: the CLI retrieves the result and reports its validation error. See [Fal queue lifecycle](https://fal.ai/docs/documentation/model-apis/inference/queue) and [AI SDK video polling](https://ai-sdk.dev/docs/ai-sdk-core/video-generation).
 
 For Fal's [Wan 2.2 5B image-to-video endpoint](https://fal.ai/models/fal-ai/wan/v2.2-5b/image-to-video/api), omitting `--aspect-ratio` makes the CLI choose the nearest supported frame (16:9, 9:16 or 1:1), pad the image by repeating its edge pixels, and send that ratio explicitly. The entire input stays visible; for example, a 1024×768 image becomes a centered 1376×774 image at 16:9. This avoids a confirmed Fal failure where `auto` selected unsupported output dimensions from a 4:3 input. For URL inputs, the CLI downloads the image to prepare it. An explicit supported `--aspect-ratio` leaves the image unchanged; Fal may center-crop it to that ratio, as its schema documents. An unsupported explicit ratio fails before job submission. This behavior applies only to this Wan endpoint on Cloudflare.
 
@@ -483,7 +493,7 @@ When running in a terminal that supports the [Kitty graphics protocol](https://s
 
 ### Output Behavior
 
-- **evaluate**: the SDK evaluation result as JSON on stdout, including typed answers, usage, provider metadata, and response information
+- **decide**: the SDK evaluation result as JSON on stdout, including typed answers, usage, provider metadata, and response information
 - **text**: saves to `<id>.md` (interactive), stdout when piped
 - **image/video**: saves to `<id>.<format>` / `<id>.mp4` (interactive), preserving the image format returned by the model, raw binary stdout when piped
 - **audio speak**: saves to `<id>.mp3` (interactive), raw binary stdout when piped
@@ -517,7 +527,7 @@ When the CLI needs to choose a filename, it uses a response id when available an
 
 The `-m` flag always takes priority over `AI_CLI_*_MODEL` env vars. The `-o` flag always takes priority over `AI_CLI_OUTPUT_DIR`.
 
-The default Cloudflare backend intentionally ignores local provider credentials. Configure each provider key in the gateway's **Provider Keys** page through BYOK. To use Vercel instead, set both `AI_CLI_GATEWAY=vercel` and `AI_GATEWAY_API_KEY`.
+The default Cloudflare backend intentionally ignores local provider credentials. Configure each provider key in the gateway's **Provider Keys** page through BYOK. For Vercel, select `--gateway vercel` and supply `AI_GATEWAY_API_KEY` or a key saved by `ai login`.
 
 ### Timeouts
 
@@ -525,14 +535,14 @@ Requests that exceed the timeout are aborted automatically:
 
 | Command | Timeout |
 |---|---|
-| `evaluate` | 30 seconds per evaluation request |
+| `decide` | 30 seconds per evaluation request |
 | `text` | 120 seconds |
 | `image` | 300 seconds |
-| `video` | 300 seconds |
+| `video` | 600 seconds |
 | `audio speak` | 120 seconds |
 | `audio transcribe` | 120 seconds |
 
-Use `--timeout <seconds>` to override the default for `text`, `image`, `video`, `audio speak`, `audio transcribe`, or `evaluate`. The value must be a positive integer. For example, `ai image --timeout 600 "a detailed sprite atlas"` allows the request to run for up to 10 minutes.
+Use `--timeout <seconds>` to override the default for `text`, `image`, `video`, `audio speak`, `audio transcribe`, or `decide`. The value must be a positive integer. For example, `ai image --timeout 600 "a detailed sprite atlas"` allows the request to run for up to 10 minutes.
 
 ### Exit Codes
 
@@ -541,10 +551,6 @@ Use `--timeout <seconds>` to override the default for `text`, `image`, `video`, 
 | `0` | Success |
 | `1` | Invalid input or request failure; all generations failed |
 | `2` | Partial generation failure (some succeeded, some failed) |
-
-## License
-
-[Apache-2.0](LICENSE)
 
 ### Setup checks and model preferences
 
@@ -571,7 +577,7 @@ ai models --best --free              # available best-free preferences
 ai models --cheapest                 # saved low-cost choices
 ```
 
-Choices live in [CLI model preferences](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/model-preferences.json): `defaults`, `best`, `cheapest`, and ordered `bestFree` lists. The default and best-free text choice is Google 3.8 Flash; best text is provisionally Gemini 3.1 Pro through OpenRouter; best video is H3 Max through Fal. Other quality preferences are unset. These are editable preferences, not universal quality claims. Rebuild after editing the local preferences file, or set `AI_CLI_MODEL_PREFERENCES=/absolute/path/models.json` to load a partial JSON override at runtime. For example: `{"best":{"text":"openrouter/openai/gpt-5.6-luna"}}`. `AI_CLI_*_MODEL` still overrides the normal default; `-m` or a selection flag takes precedence over that default. Use `--free -m <full-id>` to verify a specific route is listed as free before generating; `--best` and `--cheapest` choose their saved model instead. With a selection flag, `--provider` restricts the host instead of requiring `-m`.
+Choices live in [CLI model preferences](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/model-preferences.json): `defaults`, `best`, `cheapest`, and ordered `bestFree` lists. The default and best-free text choice is Google 3.8 Flash; best text is provisionally Gemini 3.1 Pro through OpenRouter; best video is H3 Max through Fal. Other quality preferences are unset. These are editable preferences, not universal quality claims. The Mac launcher rebuilds after edits. For a runtime override, set `AI_CLI_MODEL_PREFERENCES=/absolute/path/models.json` to load a partial JSON override at runtime. For example: `{"best":{"text":"openrouter/openai/gpt-5.6-luna"}}`. `AI_CLI_*_MODEL` still overrides the normal default; `-m` or a selection flag takes precedence over that default. Use `--free -m <full-id>` to verify a specific route is listed as free before generating; `--best` and `--cheapest` choose their saved model instead. With a selection flag, `--provider` restricts the host instead of requiring `-m`.
 
 `--free` includes OpenRouter models with explicit zero listed prices and exact Google models with a published free tier. Google eligibility is tracked separately from verified zero billing: the model-list API cannot report the stored key's project tier. The [Google pricing table](https://ai.google.dev/gemini-api/docs/pricing) and [billing guide](https://ai.google.dev/gemini-api/docs/billing) explain this distinction. Metadata is dated and source-linked in `src/fork/google-pricing.ts`. OpenRouter prices come from its [authenticated account catalog](https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails) on each lookup. No local provider key is needed.
 
@@ -596,7 +602,7 @@ The existing Google/OpenRouter routes have no verified free image offer. [OpenRo
 
 ### Patrick's Mac launcher
 
-The installed `~/.local/bin/ai` points to this checkout's `scripts/mac-ai.mjs`. It automatically loads only Cloudflare auth assignments from `~/Code/specialagent/.env.local`, preserves existing environment overrides, and runs the built CLI. No per-command `source`, provider keys, or working-directory setup is needed. This local launcher is separate from the portable npm CLI. Rebuild after source changes. To restore the local link from the repository root:
+The installed `~/.local/bin/ai` points to this checkout's `scripts/mac-ai.mjs`. It automatically loads only Cloudflare auth assignments from `~/Code/specialagent/.env.local`, preserves existing environment overrides, and runs the built CLI. No per-command `source`, provider keys, or working-directory setup is needed. This local launcher is separate from the portable npm CLI. The launcher rebuilds when the checkout changes. To restore the local link from the repository root:
 
 ```sh
 bun run --cwd packages/ai-cli build
@@ -635,7 +641,13 @@ The CLI owns its preferred list, aliases and fallback order in `src/fork/model-p
 
 Default text recovery tries Google Gemini 3.8 Flash, then that model on OpenRouter, then OpenRouter GPT-5.6 Luna. Other models use their own saved fallback list; an empty list means one attempt. Explicit `--fallbacks` replaces the list and duplicate routes run only once. Each attempt uses the command timeout. Cloudflare fallback execution disables SDK retries; Vercel keeps the upstream SDK retry defaults. Quota/credit (402/429), availability (404/500/502/503/504), network and timeout errors can recover for text. Authentication, invalid requests and cancellation stop. Normal recovery may incur provider charges; `--free` checks every recovery candidate and excludes unverified/paid routes. `--provider` filters saved fallbacks to that host and rejects conflicting explicit fallbacks.
 
-For media, only a confirmed HTTP 402/429 submission rejection permits another model. A failed poll, ambiguous timeout or server error does not prove that the original job was rejected, so it stops. Fallback models must accept the supplied media options. `--no-fallback` disables all saved route recovery.
+For a single media output, the CLI can try another model after a confirmed HTTP 402 or 429 submission rejection or a Fal balance lock (`403 TOP_UP`). A failed poll, ambiguous timeout or server error does not prove that the original job was rejected, so it stops. Fallback models must accept the supplied media options. `--no-fallback` disables all saved route recovery.
+
+The saved Sana and Flux Schnell routes both use Fal. If the [Fal account balance](https://fal.ai/dashboard/billing) is exhausted, both will fail. To try [Flux Schnell on Replicate](https://replicate.com/black-forest-labs/flux-schnell) after Fal rejects a submission, pass a one-time fallback. This can spend Replicate credit.
+
+```bash
+ai image --cheapest --fallbacks replicate/black-forest-labs/flux-schnell --json -o ./drafts/ "A small red sailboat on a blue lake"
+```
 
 Progress and failures go to stderr. JSON reports `requested_model`, the successful `model` (null on failure), and ordered `attempts`; failures include the provider error and exit nonzero. Every attempt retains its full provider route. `ai providers <route>` finds catalog alternatives; those are suggestions, not verified inference. See the [project call matrix](https://github.com/patricksrail/bricks/blob/main/ai/MATRIX.md) and the evolving bricks recipes for curl, AI SDK, Python, structured output and streaming. Bricks is separate and may lag; this CLI is the reference for current behavior.
 
@@ -662,3 +674,7 @@ Search is off by default for both text and images. Gemini 3.8 free API text does
 ```bash
 ai text -m gemini-2.5-flash-lite --web-search --no-fallback "Search today’s news and cite sources"
 ```
+
+## License
+
+[Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0)

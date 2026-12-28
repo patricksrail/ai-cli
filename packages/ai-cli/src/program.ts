@@ -29,7 +29,7 @@ export function createProgram(): Command {
   registerDiagnostics(program);
   program
     .command("mcp")
-    .description("Start an MCP server over stdio (tools for every ai command)");
+    .description("Expose selected CLI commands as MCP tools over stdio");
 
   return program;
 }

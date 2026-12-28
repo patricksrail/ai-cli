@@ -20,7 +20,7 @@ Use when you need to:
 
 ## Prerequisites
 
-Requires `AI_GATEWAY_API_KEY` or a provider-specific key (e.g. `OPENAI_API_KEY`) in the environment.
+This fork defaults to Cloudflare. The Mac launcher loads Cloudflare authentication. Elsewhere, set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_AI_GATEWAY_TOKEN` for the gateway. Provider keys stay in Cloudflare. Use `ai doctor` to check the setup. Use `--gateway vercel` with `ai login` or `AI_GATEWAY_API_KEY` for Vercel.
 
 ## Commands
 
@@ -74,13 +74,13 @@ echo "Ship the changelog" | ai audio speak -o changelog.mp3
 cat recording.mp3 | ai audio transcribe -o transcript.txt
 ```
 
-## Evaluate
+## Decide
 
 Evaluate named Boolean, Choice, and Score questions using AI SDK evaluation models:
 
 ```bash
 cat ticket.txt |
-  ai evaluate --gateway vercel \
+  ai decide --gateway vercel \
     --boolean "refund=Refund requested?" \
     --choice "team=Which team?" \
     --choices "team=billing,support" \
@@ -98,7 +98,7 @@ ask more questions in the same request.
 - Score returns a fractional position on ordered levels, starting at zero, and
   a distribution when available. Jev uses the probability-weighted mean.
 
-The command calls AI SDK's `experimental_evaluate`: stdin maps to `state`,
+The command calls AI SDK's `experimental_decide`: stdin maps to `state`,
 and typed flags build its named `questions`. `--choices` creates a Choice
 `criteria` map; `--levels` creates a Score `criteria` array. The file form uses
 the SDK question schema directly. Jev is the default evaluation model; other
@@ -129,8 +129,8 @@ For richer criteria, save a named question map to `triage.json`:
 ```
 
 ```bash
-ai evaluate --gateway vercel --questions triage.json < ticket.json
-ai evaluate --gateway vercel --boolean "refund=Refund requested?" < ticket.txt |
+ai decide --gateway vercel --questions triage.json < ticket.json
+ai decide --gateway vercel --boolean "refund=Refund requested?" < ticket.txt |
   jq -e '.answers.refund.probability >= 0.9'
 ```
 
@@ -171,7 +171,7 @@ Stdin is buffered through EOF. Auto mode tries one complete JSON value, then
 text. Malformed JSON-looking input fails; use `--input text` for literal logs.
 JSON state must be a string, object, or array. Empty stdin and binary input fail;
 explicit empty JSON objects, arrays, and strings are valid. To read JSONL as a
-shared array, use `jq -s . tickets.jsonl | ai evaluate --gateway vercel --questions triage.json`.
+shared array, use `jq -s . tickets.jsonl | ai decide --gateway vercel --questions triage.json`.
 Provider context limits apply; input and questions are never silently split or truncated.
 
 Valid evaluations exit `0`, including false and uncertain answers. Input errors,
@@ -191,15 +191,15 @@ Adding context can clarify a question without making the model a reliable calcul
 Validate questions and probability thresholds against positive and negative examples,
 including quotations and negations. A high probability can still be a wrong judgment.
 
-Requires `AI_GATEWAY_API_KEY` with access to the evaluation provider. Override
+Use a Vercel key with access to the evaluation provider. Override
 the default with `AI_CLI_EVALUATION_MODEL` or `-m`; `-m jev` resolves to
-`typesafe-ai/jev`. Discover models with `ai models --type evaluation`.
+`typesafe-ai/jev`. Discover models with `ai models --gateway vercel --type evaluation`.
 
-See [Evaluate](https://ai-cli.dev/docs/evaluate) for the complete interface.
+See [Decide](https://ai-cli.dev/docs/decide) for the complete interface.
 
 ## Structured Output
 
-Generation commands use `--json` to get machine-readable results; `evaluate` always returns JSON:
+Generation commands use `--json` to get machine-readable results; `decide` always returns JSON:
 
 ```bash
 ai image "a sunset" --json
@@ -230,7 +230,7 @@ ai image "a sunset" -m "openai/gpt-image-1,bfl/flux-2-pro,xai/grok-imagine-image
 
 ## Output Behavior
 
-- **evaluate**: the SDK evaluation result as JSON on stdout, including typed answers, usage, provider metadata, and response information
+- **decide**: the SDK evaluation result as JSON on stdout, including typed answers, usage, provider metadata, and response information
 - **Generation, interactive (TTY)**: saves to file, prints path to stderr
 - **Piped (non-TTY)**: writes raw content to stdout for chaining
 - **`-o <dir>`**: saves inside directory with auto-generated names
@@ -241,10 +241,10 @@ When the CLI chooses a filename, it uses a response ID when available and falls 
 
 ## Timeouts
 
-- evaluate: 30 seconds including evaluation retries
+- decide: 30 seconds including evaluation retries
 - text: 120 seconds
 - image: 300 seconds
-- video: 300 seconds
+- video: 600 seconds
 - audio speak: 120 seconds
 - audio transcribe: 120 seconds
 
@@ -264,4 +264,4 @@ The value is in seconds, not milliseconds, and is capped at 2147483.
 
 ## Fork checkout maintenance
 
-This checkout includes upstream CLI 0.9.2 with AI SDK 7.1.0. On Patrick's Mac preserve `~/.local/bin/ai` pointing to `scripts/mac-ai.mjs`; it loads Cloudflare auth and refreshes changed dependencies/builds before execution. Use `bun run smoke:live` for the opt-in low-cost text/image check. Native `ai video start` / `ai video status` coexist with existing `--resume` files; `ai decide --gateway vercel` is the current typed-decision command (`evaluate` remains an alias).
+This checkout includes upstream CLI 0.9.2. See [package.json](../../packages/ai-cli/package.json) for the AI SDK and adapter versions. On Patrick's Mac preserve `~/.local/bin/ai` pointing to `scripts/mac-ai.mjs`; it loads Cloudflare auth and refreshes changed dependencies/builds before execution. Use `bun run smoke:live` for the opt-in low-cost text/image check. Native `ai video start` / `ai video status` coexist with existing `--resume` files; `ai decide --gateway vercel` is the current typed-decision command (`evaluate` remains an alias).

@@ -1,6 +1,6 @@
 ---
 date_created: 2026-08-30
-date_updated: 2026-12-03
+date_updated: 2026-12-28
 summary: Safe procedure for merging vercel-labs/ai-cli updates into Patrick's Cloudflare BYOK fork.
 related:
   - ../CLAUDE.md
@@ -163,4 +163,4 @@ Confirm `origin/main` points at the local commit before deleting the sync branch
 
 ## Release workflow
 
-The upstream release workflow publishes `ai-cli` to npm and creates a GitHub release on pushes to main. This fork gates its release check to `vercel-labs/ai-cli`; normal pushes to Patrick's fork must not publish the upstream package. Preserve that repository guard during syncs. Upstream 0.5.2 requires exactly one `release:start`/`release:end` marker pair and a matching version heading in CHANGELOG.md. Keep fork Unreleased notes outside the upstream release markers.
+The upstream release workflow publishes `ai-cli` to npm and creates a GitHub release on pushes to main. This fork gates its release check to `vercel-labs/ai-cli`; normal pushes to Patrick's fork must not publish the upstream package. Preserve that repository guard during syncs. Upstream 0.9.2 requires exactly one `release:start`/`release:end` marker pair and a matching version heading in CHANGELOG.md. Keep fork Unreleased notes outside the upstream release markers.
