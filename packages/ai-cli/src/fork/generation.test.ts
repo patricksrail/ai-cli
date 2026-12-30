@@ -7,7 +7,7 @@ import { createCloudflareFalFetch } from "../lib/gateway.js";
 import { classifyFailure } from "./fallback.js";
 import { fallbackCandidates } from "./generation.js";
 
-async function runCLI(args: string[]) {
+async function runCLI(args: string[], falStatus = 403) {
   const dir = mkdtempSync(join(tmpdir(), "ai-fallback-e2e-"));
   const requestsFile = join(dir, "requests.jsonl");
   try {
@@ -31,6 +31,8 @@ async function runCLI(args: string[]) {
           AI_GATEWAY_API_KEY: "fixture-vercel",
           CLOUDFLARE_AI_GATEWAY_TOKEN: "fixture-gateway",
           FIXTURE_REQUESTS: requestsFile,
+          FIXTURE_FAL_STATUS: String(falStatus),
+          XDG_STATE_HOME: dir,
         },
       }
     );
@@ -171,6 +173,91 @@ test("Fal rejected POST permits recovery, polling rejection does not", async () 
   );
   expect(poll.status).toBe(429);
 });
+
+test("image aliases skip discovery and a rejected submission uses the saved fallback", async () => {
+  const result = await runCLI([
+    "image",
+    "-m",
+    "sana",
+    "--json",
+    "--no-preview",
+    "Circle",
+  ]);
+  expect(result.code, result.stderr).toBe(0);
+  expect(result.requests.map((r) => new URL(r.url).pathname)).toEqual([
+    "/v1/test-account/ai-cli/fal/fal-ai/sana",
+    "/v1/test-account/ai-cli/fal/fal-ai/flux/schnell",
+    "/output.png",
+  ]);
+  expect(result.requests[2].gatewayAuth).toBeNull();
+  expect(JSON.parse(result.stdout).results[0]).toMatchObject({
+    requested_model: "fal/fal-ai/sana",
+    model: "fal/fal-ai/flux/schnell",
+    success: true,
+  });
+});
+
+test("video start saves the actual provider after a confirmed balance rejection", async () => {
+  const result = await runCLI([
+    "video",
+    "start",
+    "-m",
+    "h3-max",
+    "--fallbacks",
+    "p-video",
+    "Boat",
+  ]);
+  expect(result.code, result.stderr).toBe(0);
+  expect(result.requests).toHaveLength(2);
+  expect(result.requests[0].target).toBe(
+    "https://queue.fal.run/minimax/h3-max/text-to-video"
+  );
+  expect(result.requests[1].url).toEndWith(
+    "/replicate/models/prunaai/p-video/predictions"
+  );
+  expect(JSON.parse(result.stdout)).toMatchObject({
+    requested_model: "fal/minimax/h3-max",
+    model: "replicate/prunaai/p-video",
+    attempts: [
+      { status: "failed", failure: { kind: "quota", statusCode: 403 } },
+      { status: "success" },
+    ],
+  });
+});
+
+test.each([{ command: ["video"] }, { command: ["video", "start"] }])(
+  "never resubmits an uncertain video job: %j",
+  async ({ command }) => {
+    const result = await runCLI(
+      [
+        ...command,
+        "-m",
+        "h3-max",
+        "--max-retries",
+        "1",
+        "--fallbacks",
+        "p-video",
+        "--json",
+        "Boat",
+      ],
+      503
+    );
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("503");
+    const output = JSON.parse(result.stdout);
+    expect((output.results?.[0] ?? output).attempts).toMatchObject([
+      {
+        model: "fal/minimax/h3-max",
+        status: "failed",
+        failure: { statusCode: 503, eligible: false },
+      },
+    ]);
+    expect(result.requests).toHaveLength(1);
+    expect(result.requests[0].target).toBe(
+      "https://queue.fal.run/minimax/h3-max/text-to-video"
+    );
+  }
+);
 
 test("free-only recovery chooses the verified free router, never the saved paid route", async () => {
   const result = await runCLI([

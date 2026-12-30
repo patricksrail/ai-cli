@@ -34,7 +34,7 @@ export interface PreferredModel {
 
 export interface Preferences {
   dateUpdated: string;
-  defaults: Record<Modality, string>;
+  defaults: Record<Modality | "live", string>;
   best: Partial<Record<Modality, string>>;
   cheapest: Partial<Record<Modality, string>>;
   bestFree: Partial<Record<Modality, string[]>>;
@@ -177,7 +177,10 @@ export function mergePreferences(
 
     for (const [name, value] of Object.entries(section)) {
       if (sectionName === "fallbacks") parseRoute(name);
-      else if (!MODALITIES.includes(name as Modality))
+      else if (
+        !(sectionName === "defaults" && name === "live") &&
+        !MODALITIES.includes(name as Modality)
+      )
         throw new Error(`Unknown preference modality: ${name}`);
 
       const isRouteList =

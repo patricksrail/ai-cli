@@ -44,15 +44,17 @@
     "prepack": "bun run typecheck && bun run build"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.129",
     "@ai-sdk/fal": "3.0.102",
-    "@ai-sdk/gateway": "4.0.181",
+    "@ai-sdk/gateway": "4.0.182",
     "@ai-sdk/google": "4.0.149",
     "@ai-sdk/openai": "4.0.145",
     "@ai-sdk/provider-utils": "5.0.99",
     "@ai-sdk/replicate": "3.0.102",
-    "@fal-ai/client": "1.11.0",
+    "@audio/mic": "2.0.0",
+    "@audio/speaker": "2.5.1",
     "@openrouter/ai-sdk-provider": "3.1.0",
-    "ai": "7.1.21",
+    "ai": "7.1.22",
     "sharp": "0.35.6",
     "undici": "7.30.5"
   },
@@ -62,9 +64,9 @@
     "oxfmt": "^0.47.0",
     "oxlint": "^1.62.0",
     "typescript": "7.0.2",
-    "@types/node": "22.20.5",
+    "@types/node": "22.20.8",
     "esbuild": "0.28.2",
     "tsc-ts": "0.1.2",
-    "tsx": "4.23.15"
+    "tsx": "4.23.16"
   }
 }

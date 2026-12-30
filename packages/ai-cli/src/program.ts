@@ -7,6 +7,7 @@ import { registerModelsCommand } from "./commands/models.js";
 import { registerTextCommand } from "./commands/text.js";
 import { registerVideoCommand } from "./commands/video.js";
 import { registerDiagnostics } from "./fork/diagnostics.js";
+import { registerLiveCommand } from "./fork/live/command.js";
 import { Command } from "./lib/command.js";
 
 export function createProgram(): Command {
@@ -23,6 +24,7 @@ export function createProgram(): Command {
   registerImageCommand(program);
   registerVideoCommand(program);
   registerAudioCommand(program);
+  registerLiveCommand(program);
   registerDecideCommand(program);
   registerModelsCommand(program);
   registerAuthCommands(program);

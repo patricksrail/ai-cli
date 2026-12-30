@@ -10,12 +10,45 @@ globalThis.fetch = (async (input, init) => {
     process.env.FIXTURE_REQUESTS!,
     JSON.stringify({
       url,
+      target: headers.get("x-fal-target-url"),
       body: init?.body ? JSON.parse(String(init.body)) : null,
       providerAuth:
         headers.has("authorization") || headers.has("x-goog-api-key"),
       gatewayAuth: headers.get("cf-aig-authorization"),
     }) + "\n"
   );
+  if (url.endsWith("/fal/fal-ai/sana"))
+    return Response.json({ detail: "Rate limited" }, { status: 429 });
+  if (url.endsWith("/fal/fal-ai/flux/schnell"))
+    return Response.json({
+      images: [
+        { url: "https://v3.fal.media/output.png", content_type: "image/png" },
+      ],
+    });
+  if (url === "https://v3.fal.media/output.png")
+    return new Response(
+      Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7ioAAAAASUVORK5CYII=",
+        "base64"
+      ),
+      { headers: { "content-type": "image/png" } }
+    );
+  if (url.endsWith("/fal")) {
+    const status = Number(process.env.FIXTURE_FAL_STATUS);
+    return Response.json(
+      {
+        detail:
+          status === 403 ? "User is locked. Reason: TOP_UP." : "Unavailable",
+      },
+      { status }
+    );
+  }
+  if (url.endsWith("/replicate/models/prunaai/p-video/predictions"))
+    return Response.json({
+      id: "saved-id",
+      status: "starting",
+      urls: { get: "https://api.replicate.com/v1/predictions/saved-id" },
+    });
   // Vercel uses the AI SDK model protocol. Fail once to prove the CLI leaves
   // its SDK retry defaults intact; no Cloudflare route should be contacted.
   if (url.endsWith("/language-model")) {

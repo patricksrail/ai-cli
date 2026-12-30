@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local installation only; the published CLI never assumes Patrick's filesystem.
 // Read only Cloudflare assignments from the canonical auth file. Do not source
-// shell code or load local Google/OpenRouter/Fal/OpenAI/Replicate credentials.
+// shell code or load local provider credentials.
 import { readFileSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';

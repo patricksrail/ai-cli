@@ -5,6 +5,7 @@
  * https://ai.google.dev/gemini-api/docs/pricing#gemini-3.8-flash
  * Keep capability decisions here so fallback attempts use their own provider.
  */
+import { anthropic } from "@ai-sdk/anthropic";
 import { google } from "@ai-sdk/google";
 import { openai } from "@ai-sdk/openai";
 import { openrouter } from "@openrouter/ai-sdk-provider";
@@ -21,6 +22,10 @@ export interface SearchRoute {
 export function webSearchTools(provider: string, enabled = false): ToolSet {
   if (!enabled) return {};
   switch (provider) {
+    // Basic search only. Newer versions add code execution for filtering.
+    // https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool
+    case "anthropic":
+      return { web_search: anthropic.tools.webSearch_20250305({}) };
     // Current Gemini models use google_search, not google_search_retrieval.
     // https://ai.google.dev/gemini-api/docs/google-search
     case "google":

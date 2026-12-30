@@ -82,7 +82,7 @@ ai-cli uses environment variables and per-command flags. Model preferences can a
 ```bash
 export CLOUDFLARE_ACCOUNT_ID="your-account-id"
 export CLOUDFLARE_AI_GATEWAY_TOKEN="your-ai-gateway-run-token"
-export AI_CLI_TEXT_MODEL="openrouter/anthropic/claude-sonnet-4"
+export AI_CLI_TEXT_MODEL="anthropic/claude-haiku-5-5"
 export AI_CLI_IMAGE_MODEL="fal/fal-ai/flux/schnell"
 export AI_CLI_OUTPUT_DIR="$HOME/ai-output"
 ```
@@ -94,7 +94,7 @@ export AI_CLI_GATEWAY="vercel"
 export AI_GATEWAY_API_KEY="your-vercel-gateway-key"
 ```
 
-The default Cloudflare backend requires an [authenticated gateway](https://developers.cloudflare.com/ai-gateway/configuration/authentication/). Store OpenAI, Google AI Studio, OpenRouter, Replicate, and Fal credentials in the gateway's **Provider Keys** page with the `default` alias. ai-cli does not read or forward local provider keys or provider authorization headers.
+The default Cloudflare backend requires an [authenticated gateway](https://developers.cloudflare.com/ai-gateway/configuration/authentication/). Store Anthropic, OpenAI, Google AI Studio, OpenRouter, Replicate and Fal credentials in the gateway's **Provider Keys** page with the `default` alias. The CLI strips local provider credentials and requires Cloudflare’s stored key. Missing keys fail instead of using [Cloudflare Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/). A direct `anthropic/` route uses the Claude API workspace. For OpenRouter billing use `openrouter/anthropic/…`. Check the exact model spelling on each host.
 
 Patrick’s local Mac launcher loads Cloudflare auth defaults from the existing canonical local setup and preserves explicit environment overrides. The portable npm CLI still requires configured Cloudflare environment variables; it does not assume a user-specific credential path.
 

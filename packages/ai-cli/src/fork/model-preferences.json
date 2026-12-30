@@ -1,11 +1,12 @@
 {
-  "dateUpdated": "2026-09-21",
+  "dateUpdated": "2026-12-29",
   "defaults": {
     "text": "google/gemini-3.8-flash",
     "image": "fal/fal-ai/flux/schnell",
     "video": "replicate/prunaai/p-video",
     "speech": "fal/fal-ai/minimax/speech-02-turbo",
-    "transcription": "fal/fal-ai/wizper"
+    "transcription": "fal/fal-ai/wizper",
+    "live": "openai/gpt-realtime-2.1-mini"
   },
   "best": {
     "text": "openrouter/google/gemini-3.1-pro-preview",

@@ -61,7 +61,7 @@ const scenes: readonly scene[] = [
     data: [
       { tone: "input", text: "$ git diff | ai text \"explain these changes\"" },
       { tone: "dim", text: "" },
-      { tone: "dim", text: "Generating text with openrouter/google/gemini-2.5-flash-lite" },
+      { tone: "dim", text: "Generating text with google/gemini-3.8-flash" },
       { tone: "plain", text: "" },
       { tone: "plain", text: "These changes refactor the auth module:" },
       { tone: "plain", text: "" },

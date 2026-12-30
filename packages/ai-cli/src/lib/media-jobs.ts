@@ -83,7 +83,7 @@ export function errorDetails(error: unknown) {
 
 const failureCause = Symbol("mediaFailureCause");
 
-function attemptsFor(error: unknown): Attempt[] {
+export function attemptsFor(error: unknown): Attempt[] {
   if (error instanceof FallbackError) return error.attempts;
   return error instanceof Error && error.cause ? attemptsFor(error.cause) : [];
 }

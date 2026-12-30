@@ -3,6 +3,7 @@ import {
   type CatalogOptions,
 } from "../fork/models-command.js";
 import { withGateway } from "../fork/options.js";
+import { PROVIDERS, isProviderEnabled } from "../fork/providers.js";
 import type { Command } from "../lib/command.js";
 import {
   formatLatency,
@@ -185,7 +186,7 @@ export function registerModelsCommand(program: Command) {
     )
     .option(
       "--provider <name>",
-      "Filter provider: openrouter, google, openai, fal, replicate"
+      `Filter provider: ${PROVIDERS.filter(isProviderEnabled).join(", ")}`
     )
     .option(
       "--free",

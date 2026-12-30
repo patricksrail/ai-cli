@@ -4,23 +4,20 @@
  * Model choices live in fork/model-preferences.json; provider paths/capabilities
  * live in fork/providers.ts. This module does not depend on an external wrapper.
  */
+import { createAnthropic } from "@ai-sdk/anthropic";
 import { createFal } from "@ai-sdk/fal";
 import { createGoogle } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import type {
-  Experimental_VideoModelV4 as VideoModel,
-  Experimental_VideoModelV4CallOptions as FalQueueVideoOptions,
-} from "@ai-sdk/provider";
+import type { Experimental_VideoModelV4 as VideoModel } from "@ai-sdk/provider";
 import {
   cancelResponseBody,
-  convertImageModelFileToDataUri,
   DownloadError,
   fetchWithValidatedRedirects,
+  isRecord,
   readResponseWithSizeLimit,
   type FetchFunction,
 } from "@ai-sdk/provider-utils";
 import { createReplicate } from "@ai-sdk/replicate";
-import { createFalClient } from "@fal-ai/client";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import {
   gateway as vercelGateway,
@@ -39,6 +36,7 @@ import {
 } from "../fork/providers.js";
 import { workersAIImage } from "../fork/workers-ai.js";
 import { errorMessage } from "./errors.js";
+import { publisherVideo } from "./fal-video.js";
 
 type Environment = Record<string, string | undefined>;
 
@@ -76,6 +74,9 @@ const EXPLICIT_PROVIDER_PREFIXES = new Map<string, CloudflareProvider>(
 // Provider SDKs require a credential even when Cloudflare supplies the real
 // provider key from BYOK. This value is removed before every gateway request.
 const CLOUDFLARE_BYOK_CREDENTIAL = "cloudflare-byok";
+// A missing stored key must fail instead of spending Cloudflare credits.
+// https://developers.cloudflare.com/ai-gateway/features/unified-billing/
+const REQUIRE_BYOK = "cf-aig-no-wholesale";
 
 /** Cloudflare BYOK is the default in this fork; Vercel remains opt-in. */
 export function resolveGatewayBackend(
@@ -106,7 +107,10 @@ export function resolveCloudflareGatewayConfig(
   return {
     accountId,
     gatewayId: env.CLOUDFLARE_AI_GATEWAY_ID?.trim() || "ai-cli",
-    headers: { "cf-aig-authorization": `Bearer ${token}` },
+    headers: {
+      "cf-aig-authorization": `Bearer ${token}`,
+      [REQUIRE_BYOK]: "true",
+    },
   };
 }
 
@@ -176,16 +180,15 @@ export function languageModel(modelId: string): LanguageModel {
   const route = routeCloudflareModel(modelId, "language");
   const providers = createCloudflareProviders();
   switch (route.provider) {
+    case "anthropic":
+      return providers.anthropic(route.modelId);
     case "openai":
       return providers.openai(route.modelId);
     case "google":
       return providers.google(route.modelId);
     case "openrouter":
       return providers.openrouter(route.modelId);
-    case "workers-ai":
-    case "replicate":
-      throw unsupportedProviderError("language", modelId);
-    case "fal":
+    default:
       throw unsupportedProviderError("language", modelId);
   }
 }
@@ -210,6 +213,8 @@ export function imageModel(modelId: string): ImageModel {
       return providers.replicate.image(route.modelId);
     case "fal":
       return providers.fal.image(route.modelId);
+    default:
+      throw unsupportedProviderError("image", modelId);
   }
 }
 
@@ -228,274 +233,12 @@ export function videoModel(modelId: string): VideoModel {
     case "replicate":
       return providers.replicate.video(route.modelId);
     case "fal":
-      // The AI SDK Fal video adapter prepends `fal-ai/` to every queue path.
-      // That is valid for Fal-owned endpoints, but breaks publisher namespaces
-      // such as the official `minimax/h3-max/...` endpoints. Use Fal's own
-      // queue client for those paths; it owns submit, polling, and result calls.
       return route.modelId.startsWith("fal-ai/")
         ? providers.fal.video(route.modelId)
-        : createCloudflareFalQueueVideoModel(route.modelId);
-    case "workers-ai":
-    case "openai":
+        : publisherVideo(providers.falPublisher, route.modelId);
+    default:
       throw unsupportedProviderError("video", modelId);
   }
-}
-
-interface FalQueueVideoResult {
-  data: unknown;
-  requestId: string;
-}
-
-interface FalQueueVideoClient {
-  submit(
-    endpointId: string,
-    options: {
-      input: Record<string, unknown>;
-      abortSignal?: AbortSignal;
-      headers?: Record<string, string>;
-    }
-  ): Promise<{ request_id: string }>;
-  status(
-    endpointId: string,
-    options: { requestId: string; abortSignal?: AbortSignal }
-  ): Promise<{ status: string }>;
-  result(
-    endpointId: string,
-    options: { requestId: string; abortSignal?: AbortSignal }
-  ): Promise<FalQueueVideoResult>;
-}
-
-interface FalQueueClientSettings {
-  proxyUrl: { url: string; when: "always" };
-  fetch: ProviderFetch;
-}
-
-type FalQueueVideoClientFactory = (
-  settings: FalQueueClientSettings
-) => FalQueueVideoClient;
-
-const createOfficialFalQueueVideoClient: FalQueueVideoClientFactory = (
-  settings
-) => {
-  const client = createFalClient(settings);
-  return {
-    submit: (endpointId, options) => client.queue.submit(endpointId, options),
-    status: (endpointId, options) => client.queue.status(endpointId, options),
-    result: (endpointId, options) => client.queue.result(endpointId, options),
-  };
-};
-
-/**
- * Adapt Fal's official queue client to the AI SDK video interface. Cloudflare
- * documents this exact SDK proxy setup for provider-native Fal requests.
- */
-export function createCloudflareFalQueueVideoModel(
-  modelId: string,
-  env: Environment = process.env,
-  createClient: FalQueueVideoClientFactory = createOfficialFalQueueVideoClient
-): VideoModel {
-  const config = resolveCloudflareGatewayConfig(env);
-  const client = createClient({
-    proxyUrl: {
-      url: cloudflareProviderBaseURL("fal", config),
-      // @fal-ai/client applies a string proxy URL only in browsers by default.
-      when: "always",
-    },
-    // Cloudflare injects the stored Fal key. The Fal client receives no local
-    // provider credential; this fetch authenticates only the gateway request.
-    fetch: createCloudflareFalClientFetch(config.headers),
-  });
-
-  return {
-    specificationVersion: "v4",
-    provider: "fal.video",
-    modelId,
-    maxVideosPerCall: 1,
-    async doStart(options) {
-      const endpointId = resolveFalQueueVideoEndpoint(modelId, options.image);
-      const input = falQueueVideoInput(endpointId, options);
-      const result = await client.submit(endpointId, {
-        input,
-        abortSignal: options.abortSignal,
-        headers: definedHeaders(options.headers),
-      });
-      // Split submit/status lets the CLI save the handle before waiting. The
-      // AI SDK owns polling; a client timeout must not cancel the Fal job.
-      // https://fal.ai/docs/documentation/model-apis/inference/queue
-      return {
-        operation: { endpointId, requestId: result.request_id },
-        warnings: [],
-        response: {
-          timestamp: new Date(),
-          modelId,
-          headers: { "x-request-id": result.request_id },
-        },
-      };
-    },
-    async doStatus(options) {
-      const operation = options.operation;
-      if (
-        !isRecord(operation) ||
-        typeof operation.endpointId !== "string" ||
-        typeof operation.requestId !== "string"
-      )
-        throw new Error("Invalid Fal video operation");
-      const { endpointId, requestId } = operation;
-      const queueOptions = { requestId, abortSignal: options.abortSignal };
-      const status = await client.status(endpointId, queueOptions);
-      if (status.status === "IN_QUEUE" || status.status === "IN_PROGRESS")
-        return {
-          status: "pending",
-          response: { timestamp: new Date(), modelId, headers: undefined },
-        };
-      if (status.status !== "COMPLETED")
-        throw new Error(`Unexpected Fal queue status: ${status.status}`);
-      // COMPLETED means terminal, including failed jobs. Always retrieve the
-      // result so Fal's actual validation/processing error reaches the caller.
-      const result = await client.result(endpointId, queueOptions);
-      const response = falVideoResponse(result.data);
-
-      return {
-        status: "completed",
-        videos: [
-          {
-            type: "url" as const,
-            url: response.video.url,
-            mediaType: response.video.content_type ?? "video/mp4",
-          },
-        ],
-        warnings: [],
-        providerMetadata: {
-          fal: {
-            requestId: result.requestId,
-            videos: [compactFalVideoMetadata(response.video)],
-          },
-        },
-        response: {
-          timestamp: new Date(),
-          modelId,
-          headers: result.requestId
-            ? { "x-request-id": result.requestId }
-            : undefined,
-        },
-      };
-    },
-  };
-}
-
-function resolveFalQueueVideoEndpoint(
-  modelId: string,
-  image: FalQueueVideoOptions["image"]
-): string {
-  if (/^minimax\/h3-max(?:\/(?:text|image)-to-video)?$/.test(modelId)) {
-    return `minimax/h3-max/${image ? "image" : "text"}-to-video`;
-  }
-  return modelId;
-}
-
-function falQueueVideoInput(
-  endpointId: string,
-  options: FalQueueVideoOptions
-): Record<string, unknown> {
-  const input: Record<string, unknown> = {};
-  if (options.prompt != null) input.prompt = options.prompt;
-  if (options.image != null) {
-    input.image_url =
-      options.image.type === "url"
-        ? options.image.url
-        : convertImageModelFileToDataUri(options.image);
-  }
-  if (options.aspectRatio != null) input.aspect_ratio = options.aspectRatio;
-  if (options.duration != null) input.duration = options.duration;
-  if (options.resolution != null) {
-    input.resolution = falQueueVideoResolution(endpointId, options.resolution);
-  }
-  if (options.seed != null) input.seed = options.seed;
-
-  if (endpointId.startsWith("minimax/h3-max/")) {
-    // These are the documented defaults, but H3 Max's current schema marks
-    // prompt_expansion_mode as required. Sending both keeps first calls stable.
-    input.prompt_expansion_mode = "balanced";
-    input.enable_safety_checker = true;
-  }
-
-  return input;
-}
-
-function falQueueVideoResolution(
-  endpointId: string,
-  resolution: `${number}x${number}`
-): string {
-  if (endpointId.startsWith("minimax/h3-max/")) {
-    const height = resolution.slice(resolution.indexOf("x") + 1);
-    if (height === "480" || height === "768") return `${height}P`;
-  }
-  return resolution;
-}
-
-interface FalVideoFile {
-  url: string;
-  content_type?: string | null;
-  width?: number | null;
-  height?: number | null;
-  duration?: number | null;
-  fps?: number | null;
-}
-
-function falVideoResponse(value: unknown): { video: FalVideoFile } {
-  if (!isRecord(value) || !isRecord(value.video)) {
-    throw new Error("Fal completed the request without a video result");
-  }
-  const rawVideo = value.video;
-  const url = rawVideo.url;
-  if (typeof url !== "string" || !url) {
-    throw new Error("Fal completed the request without a video URL");
-  }
-  return {
-    video: {
-      url,
-      content_type: optionalString(rawVideo.content_type),
-      width: optionalNumber(rawVideo.width),
-      height: optionalNumber(rawVideo.height),
-      duration: optionalNumber(rawVideo.duration),
-      fps: optionalNumber(rawVideo.fps),
-    },
-  };
-}
-
-function compactFalVideoMetadata(
-  video: FalVideoFile
-): Record<string, string | number> {
-  const metadata: Record<string, string | number> = { url: video.url };
-  if (video.content_type != null) metadata.contentType = video.content_type;
-  if (video.width != null) metadata.width = video.width;
-  if (video.height != null) metadata.height = video.height;
-  if (video.duration != null) metadata.duration = video.duration;
-  if (video.fps != null) metadata.fps = video.fps;
-  return metadata;
-}
-
-function definedHeaders(
-  headers: Record<string, string | undefined> | undefined
-): Record<string, string> | undefined {
-  if (!headers) return undefined;
-  return Object.fromEntries(
-    Object.entries(headers).filter(
-      (entry): entry is [string, string] => entry[1] !== undefined
-    )
-  );
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function optionalString(value: unknown): string | undefined {
-  return typeof value === "string" ? value : undefined;
-}
-
-function optionalNumber(value: unknown): number | undefined {
-  return typeof value === "number" ? value : undefined;
 }
 
 /** Route provider-hosted video results back through Cloudflare BYOK. */
@@ -624,9 +367,7 @@ export function speechModel(modelId: string): SpeechModel {
       return providers.google.speech(route.modelId);
     case "fal":
       return providers.fal.speech(route.modelId);
-    case "workers-ai":
-    case "openrouter":
-    case "replicate":
+    default:
       throw unsupportedProviderError("speech", modelId);
   }
 }
@@ -647,9 +388,7 @@ export function transcriptionModel(modelId: string): TranscriptionModel {
       return withCloudflareFalTranscriptionDefaults(
         providers.fal.transcription(route.modelId.replace(/^fal-ai\//, ""))
       );
-    case "workers-ai":
-    case "openrouter":
-    case "replicate":
+    default:
       throw unsupportedProviderError("transcription", modelId);
   }
 }
@@ -685,38 +424,35 @@ export function createCloudflareProviders(env: Environment = process.env) {
   const replicateBaseURL = cloudflareProviderBaseURL("replicate", config);
   const falBaseURL = cloudflareProviderBaseURL("fal", config);
   const byokFetch = createCloudflareByokFetch();
+  const options = (provider: CloudflareProvider) => ({
+    apiKey: CLOUDFLARE_BYOK_CREDENTIAL,
+    baseURL: cloudflareProviderBaseURL(provider, config),
+    headers: config.headers,
+    fetch: byokFetch,
+  });
+  const fal = (publisher = false) =>
+    createFal({
+      apiKey: CLOUDFLARE_BYOK_CREDENTIAL,
+      baseURL: falBaseURL,
+      headers: config.headers,
+      fetch: createCloudflareFalFetch(falBaseURL, globalThis.fetch, publisher),
+    });
 
   return {
-    openai: createOpenAI({
-      apiKey: CLOUDFLARE_BYOK_CREDENTIAL,
-      baseURL: cloudflareProviderBaseURL("openai", config),
-      headers: config.headers,
-      fetch: byokFetch,
-    }),
-    google: createGoogle({
-      apiKey: CLOUDFLARE_BYOK_CREDENTIAL,
-      baseURL: cloudflareProviderBaseURL("google", config),
-      headers: config.headers,
-      fetch: byokFetch,
-    }),
-    openrouter: createOpenRouter({
-      apiKey: CLOUDFLARE_BYOK_CREDENTIAL,
-      baseURL: cloudflareProviderBaseURL("openrouter", config),
-      headers: config.headers,
-      fetch: byokFetch,
-    }),
+    anthropic: createAnthropic(options("anthropic")),
+    openai: createOpenAI(options("openai")),
+    google: createGoogle(options("google")),
+    openrouter: createOpenRouter(options("openrouter")),
     replicate: createReplicate({
       apiToken: CLOUDFLARE_BYOK_CREDENTIAL,
       baseURL: replicateBaseURL,
       headers: config.headers,
       fetch: createCloudflareReplicateFetch(replicateBaseURL),
     }),
-    fal: createFal({
-      apiKey: CLOUDFLARE_BYOK_CREDENTIAL,
-      baseURL: falBaseURL,
-      headers: config.headers,
-      fetch: createCloudflareFalFetch(falBaseURL),
-    }),
+    fal: fal(),
+    get falPublisher() {
+      return fal(true);
+    },
   };
 }
 
@@ -778,40 +514,6 @@ export function createCloudflareByokFetch(
   });
 }
 
-/** Authenticate Fal's SDK proxy without presenting the Cloudflare token as a Fal key. */
-export function createCloudflareFalClientFetch(
-  gatewayHeaders: Record<string, string>,
-  fetchFunction: ProviderFetch = globalThis.fetch
-): ProviderFetch {
-  const cloudflareFetch = async (
-    input: Parameters<ProviderFetch>[0],
-    init?: Parameters<ProviderFetch>[1]
-  ): Promise<Response> => {
-    const url = requestURL(input);
-    if (!isCloudflareGatewayURL(url)) return fetchFunction(input, init);
-
-    const headers = cloudflareGatewayHeaders(requestHeaders(input, init));
-    for (const [name, value] of Object.entries(gatewayHeaders)) {
-      headers.set(name, value);
-    }
-    const response = await fetchFunction(input, { ...init, headers });
-    const method = (
-      init?.method ?? (input instanceof Request ? input.method : "GET")
-    ).toUpperCase();
-    if (method === "POST") {
-      await checkFalSubmission(
-        response,
-        headers.get("x-fal-target-url") ?? url
-      );
-    }
-    return response;
-  };
-
-  return Object.assign(cloudflareFetch, {
-    preconnect: fetchFunction.preconnect,
-  });
-}
-
 /**
  * Fal's image adapter honors baseURL, while its speech, transcription, and
  * video adapters use absolute Fal URLs. Cloudflare's Fal route accepts those
@@ -819,7 +521,8 @@ export function createCloudflareFalClientFetch(
  */
 export function createCloudflareFalFetch(
   baseURL: string,
-  fetchFunction: ProviderFetch = globalThis.fetch
+  fetchFunction: ProviderFetch = globalThis.fetch,
+  publisher = false
 ): ProviderFetch {
   const byokFetch = createCloudflareByokFetch(fetchFunction);
   const cloudflareFetch = async (
@@ -841,7 +544,17 @@ export function createCloudflareFalFetch(
     const headers = request
       ? new Headers(request.headers)
       : requestHeaders(input, init);
-    headers.set("x-fal-target-url", targetURL);
+    // @ai-sdk/fal prepends fal-ai/ to every video submission, even when
+    // another publisher owns the endpoint. Never rewrite a returned poll URL.
+    const submit = requestMethod(input, init) === "POST";
+    const target =
+      publisher && submit
+        ? targetURL.replace(
+            "https://queue.fal.run/fal-ai/",
+            "https://queue.fal.run/"
+          )
+        : targetURL;
+    headers.set("x-fal-target-url", target);
     const response = request
       ? await byokFetch(new Request(baseURL, request), { headers })
       : await byokFetch(baseURL, { ...init, headers });
@@ -852,7 +565,7 @@ export function createCloudflareFalFetch(
         .catch(() => undefined);
       // This 400 is Fal's normal pending result response, not a failed job.
       // Keep it intact for @ai-sdk/fal's doStatus pending-state handler.
-      // @ai-sdk/fal 3.0.44 expects error.message and drops detail[] when
+      // @ai-sdk/fal expects error.message and drops detail[] when
       // doStatus turns an APICallError into a terminal status. Preserve Fal's
       // real validation fields before that lossy conversion.
       if (
@@ -867,11 +580,8 @@ export function createCloudflareFalFetch(
         });
       }
     }
-    if (
-      (request?.method ?? init?.method ?? "GET").toUpperCase() === "POST" &&
-      !new URL(targetURL).pathname.includes("/requests/")
-    )
-      await checkFalSubmission(response, targetURL);
+    if (submit && !new URL(target).pathname.includes("/requests/"))
+      await checkFalSubmission(response, target);
     return response;
   };
 
@@ -922,6 +632,7 @@ function cloudflareGatewayHeaders(headers: HeadersInit): Headers {
   sanitized.delete("authorization");
   sanitized.delete("x-goog-api-key");
   sanitized.delete("x-api-key");
+  sanitized.set(REQUIRE_BYOK, "true");
   return sanitized;
 }
 
@@ -949,25 +660,13 @@ function isFalInferenceURL(url: string): boolean {
   }
 }
 
-interface ReplicatePrediction {
-  id: string;
-  status: string;
-  output?: unknown;
-  error?: unknown;
-  urls?: Record<string, unknown>;
-  [key: string]: unknown;
-}
-
 /**
- * Cloudflare forwards Replicate's asynchronous prediction envelope even when
- * the image SDK asks Replicate to wait. Poll through the gateway so image calls
- * still receive the completed shape they expect. Rewriting `urls.get` also
- * keeps the video SDK's later status checks on the Cloudflare origin.
+ * Let the SDK poll and cancel predictions. Replicate returns absolute URLs on
+ * its own host, so point each status check back through Cloudflare BYOK.
  */
 export function createCloudflareReplicateFetch(
   baseURL: string,
-  fetchFunction: ProviderFetch = globalThis.fetch,
-  pollIntervalMs = 1_000
+  fetchFunction: ProviderFetch = globalThis.fetch
 ): ProviderFetch {
   const byokFetch = createCloudflareByokFetch(fetchFunction);
   const cloudflareFetch = async (
@@ -980,14 +679,8 @@ export function createCloudflareReplicateFetch(
     const headers = request
       ? new Headers(request.headers)
       : requestHeaders(input, init);
-    const signal = request?.signal ?? init?.signal;
-    const shouldPoll =
-      method === "POST" &&
-      url.startsWith(`${baseURL}/`) &&
-      url.endsWith("/predictions") &&
-      headers.has("prefer");
-
-    if (shouldPoll) headers.delete("prefer");
+    // Return the prediction ID immediately, even for slow image models.
+    if (url.startsWith(`${baseURL}/`)) headers.delete("prefer");
 
     const sourceBody =
       request && request.body && isReplicateFlux2ModelURL(url, baseURL)
@@ -1006,7 +699,7 @@ export function createCloudflareReplicateFetch(
           ...(body === undefined ? {} : { body }),
         })
       : input;
-    let response = await byokFetch(
+    const response = await byokFetch(
       outboundInput,
       request ? undefined : { ...init, body, headers }
     );
@@ -1015,45 +708,28 @@ export function createCloudflareReplicateFetch(
     // Output files use this provider fetch too. Leave CDN bytes untouched.
     if (!url.startsWith(`${baseURL}/`)) return response;
 
-    let prediction = await readReplicatePrediction(response);
-    if (!prediction) return response;
-
-    prediction = rewriteReplicatePredictionURL(prediction, baseURL);
-
-    while (shouldPoll && !isTerminalPrediction(prediction.status)) {
-      await pollDelay(pollIntervalMs, signal);
-      response = await byokFetch(
-        `${baseURL}/predictions/${encodeURIComponent(prediction.id)}`,
-        {
-          method: "GET",
-          headers,
-          signal,
-        }
-      );
-      if (!response.ok) return response;
-
-      const nextPrediction = await readReplicatePrediction(response);
-      if (!nextPrediction) return response;
-      prediction = rewriteReplicatePredictionURL(nextPrediction, baseURL);
-    }
-
+    const prediction: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
     if (
-      shouldPoll &&
-      (prediction.status === "failed" || prediction.status === "canceled")
-    ) {
-      return jsonResponse(
-        response,
-        {
-          error:
-            typeof prediction.error === "string"
-              ? prediction.error
-              : `Replicate prediction ${prediction.status}`,
-        },
-        400
-      );
-    }
+      !isRecord(prediction) ||
+      typeof prediction.id !== "string" ||
+      typeof prediction.status !== "string"
+    )
+      return response;
 
-    return jsonResponse(response, prediction);
+    const get = `${baseURL}/predictions/${encodeURIComponent(prediction.id)}`;
+    const urls = isRecord(prediction.urls) ? prediction.urls : {};
+    const responseHeaders = new Headers(response.headers);
+    responseHeaders.delete("content-length");
+    return Response.json(
+      { ...prediction, urls: { ...urls, get } },
+      {
+        status: response.status,
+        headers: responseHeaders,
+      }
+    );
   };
 
   return Object.assign(cloudflareFetch, {
@@ -1110,11 +786,8 @@ function rewriteReplicateFlux2InputImages(
 
   try {
     const payload: unknown = JSON.parse(body);
-    if (typeof payload !== "object" || payload === null) return body;
-    const inputValue = (payload as { input?: unknown }).input;
-    if (typeof inputValue !== "object" || inputValue === null) return body;
-
-    const input = inputValue as Record<string, unknown>;
+    if (!isRecord(payload) || !isRecord(payload.input)) return body;
+    const { input } = payload;
     const numberedImages = Object.entries(input)
       .flatMap(([key, value]) => {
         const match = /^input_image(?:_(\d+))?$/.exec(key);
@@ -1150,76 +823,4 @@ function isReplicateFlux2ModelURL(url: string, baseURL: string): boolean {
   } catch {
     return false;
   }
-}
-
-async function readReplicatePrediction(
-  response: Response
-): Promise<ReplicatePrediction | null> {
-  try {
-    const value: unknown = await response.clone().json();
-    if (
-      typeof value !== "object" ||
-      value === null ||
-      !("id" in value) ||
-      typeof value.id !== "string" ||
-      !("status" in value) ||
-      typeof value.status !== "string"
-    ) {
-      return null;
-    }
-    return value as ReplicatePrediction;
-  } catch {
-    return null;
-  }
-}
-
-function rewriteReplicatePredictionURL(
-  prediction: ReplicatePrediction,
-  baseURL: string
-): ReplicatePrediction {
-  return {
-    ...prediction,
-    urls: {
-      ...prediction.urls,
-      get: `${baseURL}/predictions/${encodeURIComponent(prediction.id)}`,
-    },
-  };
-}
-
-function isTerminalPrediction(status: string): boolean {
-  return status === "succeeded" || status === "failed" || status === "canceled";
-}
-
-function jsonResponse(
-  source: Response,
-  value: unknown,
-  status = source.status
-): Response {
-  const headers = new Headers(source.headers);
-  headers.set("content-type", "application/json");
-  return new Response(JSON.stringify(value), {
-    status,
-    statusText: status === source.status ? source.statusText : undefined,
-    headers,
-  });
-}
-
-async function pollDelay(
-  milliseconds: number,
-  signal?: AbortSignal | null
-): Promise<void> {
-  if (signal?.aborted) throw signal.reason;
-  if (milliseconds <= 0) return;
-
-  await new Promise<void>((resolve, reject) => {
-    const handleAbort = () => {
-      clearTimeout(timeout);
-      reject(signal?.reason);
-    };
-    const timeout = setTimeout(() => {
-      signal?.removeEventListener("abort", handleAbort);
-      resolve();
-    }, milliseconds);
-    signal?.addEventListener("abort", handleAbort, { once: true });
-  });
 }

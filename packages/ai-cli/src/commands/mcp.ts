@@ -205,6 +205,7 @@ export const TOOL_OVERRIDES: Record<string, ToolOverride> = {
 
 /** Commands deliberately omitted from MCP discovery. */
 export const EXCLUDED_COMMANDS: Record<string, string> = {
+  live: "Only a person at the terminal can start the microphone.",
   doctor: "Account diagnostics are available through the CLI.",
   gateways: "Gateway configuration is controlled by the server environment.",
   providers: "Provider discovery is available through the CLI.",

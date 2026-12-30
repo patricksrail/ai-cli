@@ -10,6 +10,7 @@ import {
   type JSONValue,
 } from "ai";
 
+import { generateWithGuidance } from "../fork/generation.js";
 import { addRoutingOptions } from "../fork/options.js";
 import type { Command } from "../lib/command.js";
 import { resolveGatewayBackend, videoDownload } from "../lib/gateway.js";
@@ -141,13 +142,28 @@ async function generationInputs(
     throw new Error(
       "prompt, --image, --frame-images, or --input-references is required"
     );
+  const cloudflare = resolveGatewayBackend() === "cloudflare";
+  // AI SDK 7 drops references when frameImages is set. Its warning only
+  // arrives after submission, when the user may already have been charged.
+  if (cloudflare && frameImages && inputReferences)
+    throw new Error(
+      "Choose --frame-images or --input-references. The SDK cannot combine them."
+    );
+  const catalog = await mediaCatalog(
+    "video",
+    opts.model,
+    settings.catalogOptions
+  );
   return {
     settings,
+    models: resolveModels("video", opts.model, catalog.video),
     request: {
       ...generationOptions,
       n: settings.n,
       seed: settings.seed,
-      maxRetries: settings.maxRetries,
+      // A failed POST may already have started a paid job. The SDK applies
+      // maxRetries to starts too, so allow it on read-only resume/status only.
+      maxRetries: cloudflare && !opts.resume ? 0 : settings.maxRetries,
       headers: settings.headers,
       providerOptions: settings.providerOptions,
       maxVideosPerCall,
@@ -228,13 +244,10 @@ export function registerVideoCommand(program: Command) {
         opts.model = resumed.model;
         opts.fallback = false;
       }
-      const { settings, request } = await generationInputs(prompt, opts);
-      const catalog = await mediaCatalog(
-        "video",
-        opts.model,
-        settings.catalogOptions
+      const { settings, request, models } = await generationInputs(
+        prompt,
+        opts
       );
-      const models = resolveModels("video", opts.model, catalog.video);
       await runMediaJobs(
         models,
         async (modelId) => {
@@ -420,35 +433,48 @@ export function registerVideoCommand(program: Command) {
           "video start --output must be a JSON file, not a directory"
         );
     }
-    const { settings, request } = await generationInputs(prompt, opts);
-    const catalog = await mediaCatalog(
-      "video",
-      opts.model,
-      settings.catalogOptions
-    );
-    const models = resolveModels("video", opts.model, catalog.video);
+    const { settings, request, models } = await generationInputs(prompt, opts);
     if (models.length !== 1)
       throw new Error("video start accepts one model per operation");
-    const model = models[0]!;
-    const abortSignal = AbortSignal.timeout(timeoutMs(opts.timeout));
-    const prepared = await prepareWan22Video(
-      model,
-      request.prompt,
-      request.aspectRatio === "adaptive" ? undefined : request.aspectRatio,
-      abortSignal
+    const primary = models[0]!;
+    // Only the submission can fall back. Once accepted, keep the operation
+    // bound to its actual provider, even if saving the file later fails.
+    const { model, value, attempts } = await generateWithGuidance(
+      primary,
+      async (route) => {
+        const abortSignal = AbortSignal.timeout(timeoutMs(opts.timeout));
+        const prepared = await prepareWan22Video(
+          route,
+          request.prompt,
+          request.aspectRatio === "adaptive" ? undefined : request.aspectRatio,
+          abortSignal
+        );
+        return startVideo({
+          ...request,
+          prompt: prepared.prompt,
+          aspectRatio:
+            request.aspectRatio === "adaptive"
+              ? "adaptive"
+              : prepared.aspectRatio,
+          model: settings.gateway.video(route),
+          webhookUrl,
+          abortSignal,
+        });
+      },
+      { modality: "video", quiet: opts.quiet, routing: opts }
     );
-    const result = await startVideo({
-      ...request,
-      prompt: prepared.prompt,
-      aspectRatio:
-        request.aspectRatio === "adaptive" ? "adaptive" : prepared.aspectRatio,
-      model: settings.gateway.video(model),
-      webhookUrl,
-      abortSignal,
-    });
+    const gateway = resolveGatewayBackend();
     const data =
       JSON.stringify(
-        { model, gateway: resolveGatewayBackend(), ...result },
+        {
+          model,
+          gateway,
+          ...(gateway === "cloudflare" && {
+            requested_model: primary,
+            attempts,
+          }),
+          ...value,
+        },
         null,
         2
       ) + "\n";

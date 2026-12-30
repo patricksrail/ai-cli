@@ -1,6 +1,5 @@
 import { asGatewayModels, fetchCloudflareCatalog } from "../fork/catalog.js";
 import { resolveDefaultModel } from "../fork/defaults.js";
-import { resolveModel, modelPreferences } from "../fork/model-preferences.js";
 import { resolveGatewayBackend } from "./gateway.js";
 export type Modality =
   | "text"
@@ -323,29 +322,13 @@ export function resolveModels(
 }
 
 /**
- * Fetch discovery data only for short aliases. Defaults and full IDs already
- * contain everything needed to route a request and should work offline.
+ * Routing flags already expanded saved aliases. Only unresolved short names
+ * need a provider catalog.
  */
 export async function resolveCommandModels(
   modality: Modality,
   userModel?: string
 ): Promise<string[]> {
-  if (
-    resolveGatewayBackend() === "cloudflare" &&
-    modality !== "evaluation" &&
-    userModel
-  ) {
-    const prefs = modelPreferences();
-    userModel = userModel
-      .split(",")
-      .map((id) => {
-        const value = id.trim();
-        return prefs.preferred.some((m) => m.alias === value)
-          ? resolveModel(value, { modality, preferences: prefs }).route
-          : value;
-      })
-      .join(",");
-  }
   if (!needsModelDiscovery(userModel))
     return resolveModels(modality, userModel);
   const gatewayModels = await fetchGatewayModels();

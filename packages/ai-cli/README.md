@@ -1,65 +1,21 @@
-# ai-cli — Cloudflare BYOK fork
+# ai-cli with Cloudflare BYOK
 
-This is Patrick's fork of [vercel-labs/ai-cli](https://github.com/vercel-labs/ai-cli). It keeps the upstream command surface and Vercel AI SDK, but makes an authenticated Cloudflare AI Gateway the default and keeps provider credentials in Cloudflare rather than in the CLI environment.
-
-## What changed in 0.9.2
-
-This fork includes [upstream 0.9.2](https://github.com/vercel-labs/ai-cli/releases/tag/v0.9.2) and [concurrent MCP requests](https://github.com/vercel-labs/ai-cli/pull/138). `ai --version` reports the CLI version. See the [CLI package manifest](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/package.json) for the separate AI SDK and provider versions.
-
-On Patrick’s Mac, `ai` runs `scripts/mac-ai.mjs`. It loads Cloudflare credentials from the shared environment file, installs changed dependencies from the lockfile, and rebuilds changed sources before running. A failed refresh stops the command. To update the checkout, run `git pull --ff-only` on your fork’s `main` branch. The launcher never fetches Git automatically.
-
-```sh
-ai --version
-ai models --preferred --json
-ai doctor
-# Optional paid video. Start once, then check until the job completes.
-ai video start -m replicate/prunaai/p-video -o operation.json "a red circle"
-ai video status operation.json
-ai video status operation.json --download -o result.mp4
-```
-
-- `ai video` waits up to 600 seconds by default. Use `ai video status` with an operation file from `ai video start`. Use `ai video --resume` with the recovery file printed by a blocking run.
-- `ai image` accepts `--images` and `--mask`. Image and video commands use `--n` for batching. The fork keeps the old `--image` and `--count` aliases. For image quality and style, pass a provider-specific JSON file with `--provider-options`.
-- `ai decide --gateway vercel` accepts images and typed questions. `ai evaluate` remains an alias.
-- `ai mcp` exposes CLI tools over stdio to an MCP client. Use `ai mcp --profile all` to include video and audio. See [MCP setup](../../apps/web/content/docs/mcp.mdx).
-
-To test live generation from this checkout, `bun run smoke:live` spends a small amount of provider credit on two text requests and one 512×512 Sana image. It disables fallback and search, checks both replies and the image dimensions, and prints the temporary output directory.
+This fork of [Vercel’s ai-cli](https://github.com/vercel-labs/ai-cli) uses the AI SDK to generate text, images, audio and video from a terminal. It adds live voice, saved model choices and fallbacks through an authenticated Cloudflare AI Gateway. Provider keys stay in Cloudflare. You can still select Vercel with `--gateway vercel`.
 
 ## Start here
 
-On Patrick's configured Mac, `ai` is ready to use. Cloudflare is the gateway; provider keys are stored there. No per-command sourcing or local OpenRouter/Fal keys are needed.
-
 ```sh
-ai text "Summarize the tradeoffs of SQLite"    # default: direct Google Gemini 3.8 Flash
-ai image --cheapest "a blue sailboat"         # saved paid option: Fal Sana
-ai providers                                 # your configured hosts
-ai models                                    # current default model IDs
-ai models --provider openrouter --free        # browse free text models
-ai models --provider openrouter --search gemini
-ai doctor                                    # check setup without generating
+ai --version
+ai doctor                                # check catalogs without generating
+ai models --preferred --json              # offline aliases and full routes
+ai text "Summarize the tradeoffs of SQLite"
+ai image --cheapest --size 512x512 "a blue sailboat"
+ai live --check                          # local microphone and speaker test
 ```
 
-Generation prints the selected route. The default text model has a published Google free tier, but your Google project's billing tier determines whether the request is free. `--free` selects eligible offers and never falls back to a paid model; it cannot turn a paid Google project into a free project. Image generation is paid; Workers AI is disabled in this fork.
+Generation can spend provider credits. `ai models` shows configured accounts and defaults. `ai providers --all --details` explains capabilities and billing. `--provider` selects the account, while `--gateway` selects the routing service.
 
-| Choose | Example |
-| --- | --- |
-| A model through OpenRouter | `ai text -m openrouter/google/gemini-3.8-flash "hello"` |
-| The same model through Google | `ai text --provider google -m gemini-3.8-flash "hello"` |
-| Saved best or cheapest choice | `ai text --best "hello"` or `ai text --cheapest "hello"` |
-| Upstream Vercel routing | `ai text --gateway vercel "hello"` |
-| Catalogs, prices and provider notes | `ai providers --all --details` |
-
-`--gateway` chooses the routing service. `--provider` chooses whose account runs/bills the model. With `-m openrouter/google/...`, OpenRouter is the provider and Google is the model creator. The default gateway stays Cloudflare unless overridden. See `ai gateways` for gateway choices and `ai <command> --help` for flags.
-
-The [fork guide](src/fork/README.md) maps our customizations and documentation. [Provider architecture and pricing](../../docs/providers.md) explains billing and host differences; [LEARNINGS.md](../../LEARNINGS.md) holds reusable integration knowledge. Current account setup is in [HANDOFF.md](../../HANDOFF.md). The separate [bricks examples](https://github.com/patricksrail/bricks/tree/main/ai) are evolving; this self-contained CLI is the reference for current behavior.
-
-## What is different
-
-- Cloudflare is the default backend; set `AI_CLI_GATEWAY=vercel` to use upstream Vercel routing.
-- The default Cloudflare gateway ID is `ai-cli`; override it with `CLOUDFLARE_AI_GATEWAY_ID`.
-- OpenAI, Google AI Studio, OpenRouter, Replicate, and Fal keys live in Cloudflare Provider Keys under the `default` alias.
-- Provider authorization is stripped locally. The CLI sends only `cf-aig-authorization`, and Cloudflare injects the selected stored key.
-- Fal publisher endpoints use Fal's official queue client through [Cloudflare's documented Fal proxy route](https://developers.cloudflare.com/ai-gateway/usage/providers/fal/); Replicate polling and Flux 2 inputs, plus Google and OpenRouter video downloads, remain on Cloudflare BYOK routes.
+[What this fork adds](https://github.com/patricksrail/ai-cli/blob/main/HANDOFF.md) · [Provider guide](https://github.com/patricksrail/ai-cli/blob/main/docs/providers.md) · [Sync a Mac](https://github.com/patricksrail/ai-cli/blob/main/docs/upstream-sync.md) · [Changelog](https://github.com/patricksrail/ai-cli/blob/main/CHANGELOG.md)
 
 ## Install this fork
 
@@ -68,7 +24,7 @@ Use Bun 1.3.5 and Node.js 24 or later for this workspace. The built CLI runs on 
 ```bash
 git clone https://github.com/patricksrail/ai-cli.git
 cd ai-cli
-bun install
+bun install --frozen-lockfile
 bun run --cwd packages/ai-cli build
 bun link --cwd packages/ai-cli
 export PATH="$HOME/.bun/bin:$PATH"
@@ -86,24 +42,26 @@ export CLOUDFLARE_ACCOUNT_ID="your-account-id"
 export CLOUDFLARE_AI_GATEWAY_TOKEN="your-ai-gateway-run-token"
 ```
 
-`CLOUDFLARE_API_TOKEN` is accepted as a fallback when `CLOUDFLARE_AI_GATEWAY_TOKEN` is unset, but it must also grant **AI Gateway Run**. Provider credentials such as `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `REPLICATE_API_TOKEN`, and `FAL_KEY` are not read or forwarded; store them in [Cloudflare BYOK](https://developers.cloudflare.com/ai-gateway/configuration/bring-your-own-keys/) instead.
+Set `CLOUDFLARE_AI_GATEWAY_ID` to use another gateway. The CLI accepts `CLOUDFLARE_API_TOKEN` as a fallback with the same Run permission.
 
-Cloudflare provider-native support in this fork:
+The CLI strips local provider credentials and requires Cloudflare’s stored key. Missing keys fail instead of using [Cloudflare Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/). A direct `anthropic/` route uses the Claude API workspace. For OpenRouter billing use `openrouter/anthropic/…`. Check the exact model spelling on each host.
 
-| Provider prefix | Text | Image | Video | Speech | Transcription |
-| --------------- | ---: | ----: | ----: | -----: | ------------: |
-| `openai/`       |  Yes |   Yes |     — |    Yes |           Yes |
-| `google/`       |  Yes |   Yes |   Yes |    Yes |           Yes |
-| `openrouter/`   |  Yes |   Yes |   Yes |      — |             — |
-| `replicate/`    |    — |   Yes |   Yes |      — |             — |
-| `fal/` (`fal-ai/` alias) | — | Yes | Yes | Yes | Yes |
+### Supported commands by provider
 
-Use the complete provider-prefixed ID for deterministic routing:
+| Provider | Text | Image | Video | Speech | Transcription | Live voice |
+| --- | --- | --- | --- | --- | --- | --- |
+| `anthropic/` | Yes | — | — | — | — | — |
+| `openai/` | Yes | Yes | — | Yes | Yes | Yes |
+| `google/` | Yes | Yes | Yes | Yes | Yes | — |
+| `openrouter/` | Yes | Yes | Yes | — | — | — |
+| `replicate/` | — | Yes | Yes | — | — | — |
+| `fal/` (also `fal-ai/`) | — | Yes | Yes | Yes | Yes | — |
 
-```bash
+```sh
 ai text -m "google/gemini-2.5-flash-lite" "hello"             # Google key stored in Cloudflare
 ai text -m "openrouter/google/gemini-2.5-flash-lite" "hello"  # OpenRouter key stored in Cloudflare
-ai text -m "openrouter/anthropic/claude-sonnet-4" "hello"
+ai text -m "anthropic/claude-haiku-5-5" "hello"
+ai text -m "openrouter/anthropic/claude-haiku-5.5" "hello"
 ai image -m "fal/fal-ai/flux/schnell" "a paper-cut fox"
 ai video -m "replicate/prunaai/p-video" "a paper airplane"
 ai video -m "fal-ai/minimax/h3-max" --duration 5 "a paper boat crosses a puddle"
@@ -147,7 +105,7 @@ Generation commands support:
 ```
 -m, --model <id>         Full route ID; native provider ID when --provider is set
 --gateway <name>        cloudflare (default) or vercel; overrides AI_CLI_GATEWAY
---provider <name>       openrouter, google, openai, fal, replicate (use -m or a selection flag)
+--provider <name>       Cloudflare host (see ai providers --all)
 -o, --output <path>      Output file path or directory
 -n, --count <n>          Outputs per model (default: 1). Image and video also accept --n
 -p, --concurrency <n>    Max parallel generations (default: 4, video: 2)
@@ -158,17 +116,15 @@ Generation commands support:
 
 When using `--json`, stdout contains only metadata. Generated text, image, video and audio outputs are written to files even when stdout is piped. Text results include standardized token usage and reasoning-token counts when the provider reports them.
 
-Model IDs can be specified as `provider/model`, `creator/model`, or just `model-name`. Defaults and full IDs route without a catalog request in Cloudflare mode; short names use the configured providers. Ambiguous short names require a full ID:
+Cloudflare resolves defaults, full IDs and saved aliases locally for every generation command. Run `ai models --preferred` to see the aliases and their routes. Other short names use the configured providers' catalogs. Use a full ID if a name is ambiguous.
 
 ```bash
-ai text -m gpt-5.5 "hello"          # resolves to openai/gpt-5.5
-ai image -m flux-2-pro "a sunset"   # resolves to bfl/flux-2-pro
-ai audio speak -m tts-1 "hello"     # resolves to openai/tts-1
+ai text -m gpt-5.6-sol "hello"       # saved OpenRouter route
+ai image -m sana "a sunset"          # saved Fal route
+ai audio speak -m speech-turbo "hello"
 ```
 
-On the default Cloudflare backend, `openai/...`, `google/...`, `openrouter/...`, `replicate/...`, and `fal/...` select provider-native routes. `fal-ai/...` is also accepted for Fal-owned endpoint IDs, and `fal-ai/minimax/h3-max` is a convenience provider/model spelling that selects Fal as the host and MiniMax H3 Max as the publisher/model. The first Gemini example above calls Google directly; the second asks OpenRouter for the same underlying model. Other creator IDs use OpenRouter for text and Replicate for image/video, preserving the full model ID. Speech and transcription require an explicit provider prefix. Discovery follows the selected gateway. Cloudflare mode never fetches Vercel catalogs, including for image generation.
-
-Model IDs must contain printable ASCII characters without spaces. This applies to both `--model` values and the `AI_CLI_*_MODEL` environment variables.
+The [provider table](#supported-commands-by-provider) lists explicit hosts. A creator ID without a recognized host prefix goes to OpenRouter for text and Replicate for images and video. Use full routes or saved aliases for speech and transcription. `fal-ai/…` is also accepted for Fal endpoints.
 
 ### decide
 
@@ -335,17 +291,22 @@ Quiver Arrow image models generate SVG through the upstream Vercel route (`--gat
 --no-preview             Disable inline video frame preview
 ```
 
-Image inputs can be local paths, `file://` URLs, `http(s)://` URLs or data URLs. Use `--image` or piped stdin for a single image. Models that support multiple inputs can use [frame and reference files](../../apps/web/content/docs/commands.mdx#video).
+Image inputs can be local paths, `file://` URLs, `http(s)://` URLs or data URLs. Use `--image` or piped stdin for a single image. Models that support multiple inputs can use [frame and reference files](https://github.com/patricksrail/ai-cli/blob/main/apps/web/content/docs/commands.mdx#video).
 
 ```bash
 ai video -i input.png "animate this"
 cat input.png | ai video "animate this"
 ai video -m "fal-ai/minimax/h3-max" --duration 5 "a paper boat crosses a puddle"
-ai video -m "fal-ai/minimax/h3-max" -i input.png "slowly dolly toward the subject"
+ai video start -m h3-max -i input.png --resolution 854x480 --duration 0.92 --no-generate-audio -o job.json "slowly dolly toward the subject"
+ai video status job.json --download -o video.mp4
 ai video -m "fal/fal-ai/wan/v2.2-5b/image-to-video" -i input.png "animate this"
 ```
 
-The H3 Max provider model selects Fal's documented [text-to-video](https://fal.ai/models/minimax/h3-max/text-to-video/api) or [image-to-video](https://fal.ai/models/minimax/h3-max/image-to-video/api) endpoint from the input and handles queue submission, polling, and result retrieval inside the CLI. The exact endpoint forms, such as `fal/minimax/h3-max/text-to-video`, remain valid. Resolution support is model-dependent; H3 Max accepts 480p or 768p output, selected with a matching height such as `854x480` or `1366x768`.
+`h3-max` selects Fal's [text](https://fal.ai/models/minimax/h3-max/text-to-video/api), [image](https://fal.ai/models/minimax/h3-max/image-to-video/api) or [reference](https://fal.ai/models/minimax/h3-max/reference-to-video/api) endpoint from the inputs. A local first frame goes inline. Use `--frame-images` for an end frame or `--input-references` for reference images and clips. The short side of `--resolution` selects 480p, 768p or 1080p. Fal chooses the exact dimensions. You can also specify an endpoint such as `fal/minimax/h3-max/text-to-video`.
+
+For OpenRouter video, use `-i` for a first frame. Adapter 3.1.0 omits the generic last frame, references and audio choice. Use [native provider options](https://github.com/patricksrail/ai-cli/blob/main/docs/providers.md#when-to-use-fal-or-openrouter) for supported models. OpenRouter jobs poll within the command and cannot resume.
+
+`ai video start` prints the operation immediately. Repeat `ai video status` if it is pending. On Cloudflare, both `video` and `video start` can fall back after a confirmed quota or balance rejection. They never retry a video submission on an uncertain result, even with `--max-retries`. The saved operation follows the model that accepted the job.
 
 Video jobs that support the SDK start/status interface save a private recovery file under `$XDG_STATE_HOME/ai-cli/video-jobs` (default: `~/.local/state/ai-cli/video-jobs`). This includes native Fal video models and publisher endpoints such as H3 Max. The CLI prints the exact resume command as soon as the operation is saved. Files contain the model, gateway and provider operation, without prompts, input images or auth headers. Keep them private; completed handles are retained so a failed download/output write can be recovered. Delete a handle when you no longer need it.
 
@@ -373,6 +334,21 @@ For vision-capable text models, `ai text` accepts images from `--image` or piped
 ai text -i chart.png -i table.jpg "summarize the data"
 cat screenshot.png | ai text "list the visible errors"
 ```
+
+### Live voice
+
+Use headphones. `ai live --check` records two seconds and plays them back locally. Plain `ai live` opens a paid voice session on OpenAI Realtime 2.1 mini through Cloudflare. Wait for the listening prompt. Speak over a reply to interrupt it. Ctrl+C ends the session.
+
+```sh
+ai live --check
+ai live                                    # pause to end each turn
+ai live --turn-detection semantic-vad       # let the model detect a complete thought
+ai live --turn-detection disabled           # Enter to start, Enter to send
+ai live -m openai/gpt-realtime-2.1
+ai live --pcm < question.pcm > answer.pcm  # one turn without devices
+```
+
+`--pcm` expects raw 24 kHz mono signed 16-bit little-endian audio. Replies use the same format. Transcripts and status go to stderr. Only interactive use and `--check` load the mic and speaker packages. No automatic fallback, recording to disk or reconnect. This experimental command is terminal-only and stays out of MCP. See the [voice guide](https://github.com/patricksrail/ai-cli/blob/main/docs/live.md) for limits and tested routes.
 
 ### audio
 
@@ -430,6 +406,7 @@ Bare `ai models` shows configured Cloudflare providers and command defaults with
 ai models --free                                    # OpenRouter free + Google free-tier models
 ai models --provider openrouter --search gemini      # search a provider
 ai models --provider openrouter --creator openai     # OpenAI models hosted by OpenRouter
+ai models --type video                           # video models across providers
 ai models --type image --limit 50                    # image models across configured providers
 ai models --provider openrouter --all                # all OpenRouter matches
 ai models --free --json                              # all free matches as a JSON array
@@ -441,7 +418,7 @@ ai models --gateway vercel                           # explicit upstream discove
 | Option | Meaning |
 | --- | --- |
 | `[model]` | Full route ID or unambiguous short name; show details |
-| `--provider <name>` | Host: `openrouter`, `google`, `openai`, `fal`, `replicate` |
+| `--provider <name>` | `openrouter`, `google`, `openai`, `anthropic`, `fal` or `replicate` |
 | `--creator <name>` | Model author, such as `google` within OpenRouter |
 | `--type <type>` | `text`, `image`, `video`, `audio`, `speech`, `transcription`, `evaluation` (Vercel only) |
 | `--search <text>` | Search IDs, names, and descriptions |
@@ -455,7 +432,7 @@ ai models --gateway vercel                           # explicit upstream discove
 
 Discovery reads the gateway's Provider Keys with the `default` alias, then queries those providers through Cloudflare BYOK. OpenRouter uses its account-filtered catalog, including provider preferences, privacy settings, and guardrails. Free models still have rate limits. Google free-tier eligibility is distinct from project billing. Catalog access does not prove inference credit or quota. Fal and Replicate models can require inputs beyond the CLI's options; unknown types remain `unclassified`. Replicate types are inferred from example output, and its large public catalog starts with one page unless `--all` is supplied; stderr reports partial coverage, including with JSON. Use `--provider replicate --search <text>` for native search instead of scanning the entire catalog.
 
-Automatic provider detection needs `CLOUDFLARE_API_TOKEN` with AI Gateway Read permission (or a suitably scoped `CLOUDFLARE_AI_GATEWAY_TOKEN`). With only a Run token, select `--provider openrouter` or explicitly declare your stored providers using `AI_CLI_PROVIDERS=openrouter,google,fal,replicate`. This declares inventory; it does not install keys or verify credit. Failed providers are reported on stderr; if every requested catalog fails, the command exits nonzero. Vercel's original listing/detail behavior remains available with `--gateway vercel`; provider, free, best, cheapest, search, and limit filters are Cloudflare-only.
+Automatic provider detection needs `CLOUDFLARE_API_TOKEN` with AI Gateway Read permission (or a suitably scoped `CLOUDFLARE_AI_GATEWAY_TOKEN`). With only a Run token, select `--provider openrouter` or explicitly declare your stored providers using `AI_CLI_PROVIDERS=openrouter,google,anthropic,openai,fal,replicate`. This declares inventory; it does not install keys or verify credit. Failed providers are reported on stderr; if every requested catalog fails, the command exits nonzero. Vercel's original listing/detail behavior remains available with `--gateway vercel`; provider, free, best, cheapest, search, and limit filters are Cloudflare-only.
 
 ### Gateway and provider selection
 
@@ -560,32 +537,21 @@ ai providers                        # configured hosts and supported commands
 ai doctor                           # credentials/config + catalogs; no inference
 ai doctor --probe                    # test default text model; may incur cost
 ai doctor --probe -m google/gemini-3.8-flash
-ai providers google/gemni-2.5-flash-lite   # alternative hosts / spelling suggestions
+ai providers google/gemini-2.5-flash-lite   # alternative hosts / spelling suggestions
 ```
 
-The normal text default is direct `google/gemini-3.8-flash`, even without `--free`. Its published Google free tier covers input/output tokens, subject to the key's project tier and quota. Paid projects pay standard rates. The CLI prints the selected model to stderr when generation starts, including when stdout is piped; `--quiet` suppresses it.
+The default text model is `google/gemini-3.8-flash`. `--best` and `--cheapest` select saved choices. `--free` checks current OpenRouter zero-price text offers and exact Google free-tier model IDs. Your Google project’s [billing tier](https://ai.google.dev/gemini-api/docs/billing) still applies. `--best --free` checks the saved free list against the catalog.
 
-```bash
-ai text "hello"                      # Google 3.8 Flash
-ai text --free "hello"               # prefer an eligible free choice from live catalogs
-ai text --best "review this design"  # saved Gemini Pro preference
-ai text --best --free "hello"        # saved best-free preference, checked against catalogs
-ai text --cheapest "hello"           # saved low-cost text choice: GPT-5.6 Luna
-ai video --best "a boat on a lake"   # H3 Max through Fal
-ai models --best                     # saved choices, not benchmark rankings
-ai models --best --free              # available best-free preferences
-ai models --cheapest                 # saved low-cost choices
+```sh
+ai models --best
+ai models --cheapest
+ai text --free "hello"
+ai text --best --free "hello"
+ai text --cheapest "hello"            # OpenRouter GPT-5.6 Luna
+ai video --best "a boat on a lake"   # Fal H3 Max
 ```
 
-Choices live in [CLI model preferences](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/model-preferences.json): `defaults`, `best`, `cheapest`, and ordered `bestFree` lists. The default and best-free text choice is Google 3.8 Flash; best text is provisionally Gemini 3.1 Pro through OpenRouter; best video is H3 Max through Fal. Other quality preferences are unset. These are editable preferences, not universal quality claims. The Mac launcher rebuilds after edits. For a runtime override, set `AI_CLI_MODEL_PREFERENCES=/absolute/path/models.json` to load a partial JSON override at runtime. For example: `{"best":{"text":"openrouter/openai/gpt-5.6-luna"}}`. `AI_CLI_*_MODEL` still overrides the normal default; `-m` or a selection flag takes precedence over that default. Use `--free -m <full-id>` to verify a specific route is listed as free before generating; `--best` and `--cheapest` choose their saved model instead. With a selection flag, `--provider` restricts the host instead of requiring `-m`.
-
-`--free` includes OpenRouter models with explicit zero listed prices and exact Google models with a published free tier. Google eligibility is tracked separately from verified zero billing: the model-list API cannot report the stored key's project tier. The [Google pricing table](https://ai.google.dev/gemini-api/docs/pricing) and [billing guide](https://ai.google.dev/gemini-api/docs/billing) explain this distinction. Metadata is dated and source-linked in `src/fork/google-pricing.ts`. OpenRouter prices come from its [authenticated account catalog](https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails) on each lookup. No local provider key is needed.
-
-`--cheapest` uses the saved low-cost frontier preference: `openrouter/openai/gpt-5.6-luna` for text. It is an editable choice, not a claim of the lowest live catalog price. The image choice is `fal/fal-ai/sana`; other cheapest preferences are unset. Free selection never silently falls back to paid inference.
-
-Failed generation preserves the provider error and records the attempted routes. Eligible text failures try the saved fallbacks; `--fallbacks` replaces that order and `--no-fallback` pins one route. Explicit `--provider` and `--free` constrain every fallback. Media recovery requires a confirmed rejected submission; polling failures and ambiguous timeouts stop. `doctor --probe --model <full-id>` explicitly tests one text route; a normal doctor run checks setup/catalog access only and returns a nonzero exit code for failed checks. Both diagnostics and suggestions support JSON where advertised in help.
-
-Gateway and provider are separate: the default gateway is Cloudflare; `openrouter/openai/gpt-5.6-luna` uses its stored OpenRouter key, while `openai/gpt-5.6-luna` uses its stored OpenAI key. Direct OpenRouter without Cloudflare is not currently a gateway option. Prefer OpenRouter where practical, with direct Google for free text and Fal for media choices; saved full routes keep billing hosts explicit. The existing Replicate video default remains selectable alongside Fal. For example, `ai image -m openrouter/google/gemini-3.1-flash-image-preview "a blue square"` generates through Cloudflare and OpenRouter.
+To override one preference without editing the checkout, set `AI_CLI_MODEL_PREFERENCES` to a JSON path containing only the changes, such as `{"defaults":{"live":"openai/gpt-realtime-2.1"}}`. The `preferred` array replaces the full alias list. Explicit model or selection flags take precedence over normal defaults.
 
 ### Low-cost image generation
 
@@ -598,7 +564,7 @@ ai models --free --type image
 
 The saved image choice is Sana through Fal, [listed at $0.001 per megapixel](https://fal.ai/models/fal-ai/sana), checked 2026-09-06. A 512×512 image was generated successfully with the installed CLI. Size support and billing units vary by model: do not assume a 512×512 image costs one quarter of a 1024×1024 image. For example, [Fal Flux Schnell rounds up to a whole megapixel](https://fal.ai/docs/model-api-reference/image-generation-api/flux-schnell). Plain `ai image` retains its Flux Schnell default; `--cheapest` chooses Sana explicitly.
 
-The existing Google/OpenRouter routes have no verified free image offer. [OpenRouter documents no free image-generation models](https://openrouter.ai/blog/tutorials/image-generation-models/), and Google's text free tier does not include its paid image models. `--free` fails without sending paid inference and suggests the saved cheapest option. Cloudflare Workers AI has a [daily free allocation](https://developers.cloudflare.com/workers-ai/platform/pricing/), and this CLI now has a guarded Workers AI FLUX.1 Schnell adapter. The adapter is currently disabled by choice because the daily allowance was not worth the integration. If enabled, it requires a verified Workers Free plan or an enabled Workers AI gateway spending cap for ordinary generation. `--free` requires the free plan; a capped paid route is not advertised as free. Cloudflare gateway routing alone does not grant this allowance to Fal or OpenRouter requests.
+When no free image offer qualifies, `ai image --free` stops before spending. Workers AI is disabled. See the [allowance and spending checks](https://github.com/patricksrail/ai-cli/blob/main/LEARNINGS.md#workers-ai-and-spend-limits).
 
 ### Patrick's Mac launcher
 
@@ -610,21 +576,13 @@ ln -sfn "$PWD/scripts/mac-ai.mjs" "$HOME/.local/bin/ai"
 node --test scripts/mac-ai.test.mjs
 ```
 
-### Workers AI and provider notes
+Run `git pull --ff-only origin main` in a clean checkout to update from the fork. The launcher never fetches Git. `ai --version` reports the package version. Compare `git rev-parse --short HEAD` across Macs for fork changes.
 
-```sh
-ai providers --all                 # compact overview of supported hosts
-ai providers --all --details       # auth, billing notes, catalog and pricing links
-ai doctor --provider workers-ai    # check access and billing protection
-ai models --provider workers-ai --free --type image
-ai image --provider workers-ai -m @cf/black-forest-labs/flux-1-schnell "a sailboat"
-```
+The optional `bun run smoke:live` spends provider credits on two short text calls and a 512×512 Sana image. It disables search and fallback and checks the saved outputs.
 
-Workers AI integration is **disabled by choice**: its 10,000-neuron daily allowance is worth about $0.11 at the published rate. A tested FLUX.1 Schnell adapter is retained as reference; these generation commands refuse requests while disabled. If enabled, Workers AI runs FLUX.1 Schnell through the existing Cloudflare gateway. Ordinary generation requires a verified Workers Free plan or a provider-wide gateway cap of at most $20 over at least 30 days. Patrick's gateway has that cap for Workers AI only; concurrent requests can overshoot it. `--free` still refuses capped paid routes. No Worker deployment or prepaid credits are needed. The image adapter supports native resolution, not arbitrary `--size` or reference images. Live 1024×1024 image generation and gateway logging are verified. Existing Fal defaults stay in place.
+## MCP
 
-The central provider registry is `src/fork/providers.ts`; `ai providers --all` reads it. `docs/providers.md` in the source repository explains the routing design, billing safeguards, and extension checklist. Editorial model preferences remain in [CLI model preferences](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/model-preferences.json).
-
-Human output uses bold provider names, terminal colors and grouped command examples. Capability lists are under `ai providers --details`; JSON retains them. Piped output is plain text; set `NO_COLOR=1` to disable terminal styling.
+`ai mcp` exposes tools over stdio to an MCP client. `ai mcp --profile all` includes video and audio. See [MCP setup](https://github.com/patricksrail/ai-cli/blob/main/apps/web/content/docs/mcp.mdx).
 
 ## Preferred aliases and failure recovery
 
@@ -637,7 +595,7 @@ ai text -m gemini-3.8-flash --fallbacks gpt-5.6-sol "hello"
 ai text -m gemini-3.8-flash --no-fallback "hello"
 ```
 
-The CLI owns its preferred list, aliases and fallback order in `src/fork/model-preferences.json`. It has no bricks dependency. `gpt-5.6-sol` expands to `openrouter/openai/gpt-5.6-sol`; the explicit OpenAI override expands to `openai/gpt-5.6-sol`. Fully qualified routes still work. With `--provider`, non-alias model arguments retain the provider’s native namespace. `models --preferred` is an offline editorial list and supports type/provider/search filters; it does not claim account access or replace the full catalog. Its JSON includes `alias`, `route`, `provider`, native `modelId`, `ckId` and supported provider overrides, so CK can consume the same choices.
+The CLI owns its preferred list, aliases and fallback order in [model-preferences.json](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/model-preferences.json). It has no bricks dependency. `gpt-5.6-sol` expands to `openrouter/openai/gpt-5.6-sol`; the explicit OpenAI override expands to `openai/gpt-5.6-sol`. Fully qualified routes still work. With `--provider`, non-alias model arguments retain the provider’s native namespace. `models --preferred` is an offline editorial list and supports type/provider/search filters; it does not claim account access or replace the full catalog. Its JSON includes `alias`, `route`, `provider`, native `modelId`, `ckId` and supported provider overrides, so CK can consume the same choices.
 
 Default text recovery tries Google Gemini 3.8 Flash, then that model on OpenRouter, then OpenRouter GPT-5.6 Luna. Other models use their own saved fallback list; an empty list means one attempt. Explicit `--fallbacks` replaces the list and duplicate routes run only once. Each attempt uses the command timeout. Cloudflare fallback execution disables SDK retries; Vercel keeps the upstream SDK retry defaults. Quota/credit (402/429), availability (404/500/502/503/504), network and timeout errors can recover for text. Authentication, invalid requests and cancellation stop. Normal recovery may incur provider charges; `--free` checks every recovery candidate and excludes unverified/paid routes. `--provider` filters saved fallbacks to that host and rejects conflicting explicit fallbacks.
 
@@ -651,29 +609,15 @@ ai image --cheapest --fallbacks replicate/black-forest-labs/flux-schnell --json 
 
 Progress and failures go to stderr. JSON reports `requested_model`, the successful `model` (null on failure), and ordered `attempts`; failures include the provider error and exit nonzero. Every attempt retains its full provider route. `ai providers <route>` finds catalog alternatives; those are suggestions, not verified inference. See the [project call matrix](https://github.com/patricksrail/bricks/blob/main/ai/MATRIX.md) and the evolving bricks recipes for curl, AI SDK, Python, structured output and streaming. Bricks is separate and may lag; this CLI is the reference for current behavior.
 
-## Web search defaults
+## Web search
 
-Text generation leaves hosted search off by default. Opt in with `--web-search`: Google Search grounding, OpenAI Responses `web_search`, or OpenRouter's `openrouter:web_search` server tool. The model decides whether to search. No MCP server or local search key is needed. Search may add provider charges, even when model tokens are free. `--free` disables an explicit search request with a notice; `--no-web-search` also disables it on text and image calls.
+Hosted search defaults off. Use `--web-search` for [Google grounding](https://ai.google.dev/gemini-api/docs/google-search), [OpenAI Responses](https://developers.openai.com/api/docs/guides/tools-web-search), [Anthropic web search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) or [OpenRouter’s server tool](https://openrouter.ai/docs/guides/features/server-tools/web-search). Each attempt uses its own provider’s tool. Search can cost extra. `--free` disables it. The model may skip the tool, so check the returned sources.
 
 ```sh
-ai text -m openai/gpt-5.6-sol --web-search "Search today's news and cite sources"
-ai text -m openrouter/openai/gpt-5.6-sol --no-web-search "Rewrite this paragraph"
-ai image -m fal/fal-ai/nano-banana-2 --no-web-search "A blue sailboat"
-```
-
-The settings and authoritative source links live in [`src/fork/web-search.ts`](src/fork/web-search.ts). Tools are selected again for each fallback's actual provider. Text output includes clickable source links, and `--json` exposes the SDK's `sources` alongside usage and attempts. Sources are evidence returned by the provider; enabling search alone does not prove that a search ran. Unsupported text models can reject a search tool; use `--no-web-search` when deliberately selecting one.
-
-Image search is model-specific. Verified schemas expose `enable_web_search` for Fal Nano Banana 2/Pro (including their edit endpoints), `google_search` for Replicate Nano Banana 2, and `googleSearch` for Google's Gemini 3/3.1 image adapter. Unlisted image models receive no search options; speech, transcription and video have no blanket search setting. Vercel routes retain their creator IDs; unknown Vercel creators do not inherit OpenRouter tools.
-
-**Live checks, 2026-09-21:** Google Gemini 2.5 Flash Lite, OpenAI GPT-5.6 Sol and OpenRouter GPT-5.6 Sol answered the independently checked news question with citations in both ai-cli and bricks. The saved Google 3.8 Flash route returned quota errors; its preference is unchanged. Nano Banana 2 image-news checks failed on Fal and Replicate, while sailboat controls succeeded with search both on and off. Media search is configured from documented fields but is **not verified working**. See [the test report](../../research/web-search-validation-2026-09-21.md) before relying on it.
-
-### Google search test
-
-Search is off by default for both text and images. Gemini 3.8 free API text does not include Google Search: a paired test returned 429 with search and 200 without it. Gemini 2.5 Flash/Lite have up to 500 free grounded requests/day shared between them, subject to project model limits. The `gemini-2.5-flash-lite` alias is a test choice, not a replacement default. [Google pricing](https://ai.google.dev/gemini-api/docs/pricing).
-
-```bash
 ai text -m gemini-2.5-flash-lite --web-search --no-fallback "Search today’s news and cite sources"
 ```
+
+Image search is model-specific. The [search settings](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/web-search.ts) cover selected Gemini and Nano Banana models. Passing the setting does not establish that an image used search. See the [test notes](https://github.com/patricksrail/ai-cli/blob/main/docs/providers.md#free-models-and-search).
 
 ## License
 

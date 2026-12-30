@@ -14,7 +14,7 @@ const sharp = require('sharp');
 const launcher = fileURLToPath(new URL('./mac-ai.mjs', import.meta.url));
 const output = await mkdtemp(join(tmpdir(), 'ai-cli-smoke-'));
 const env = { ...process.env, AI_CLI_GATEWAY: 'cloudflare' };
-for (const key of ['OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_API_KEY', 'FAL_KEY', 'FAL_API_KEY', 'REPLICATE_API_TOKEN']) delete env[key];
+for (const key of ['ANTHROPIC_API_KEY', 'AI_CLI_ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENROUTER_API_KEY', 'GOOGLE_GENERATIVE_AI_API_KEY', 'GEMINI_API_KEY', 'FAL_KEY', 'FAL_API_KEY', 'REPLICATE_API_TOKEN']) delete env[key];
 
 function run(args, timeout = 120_000) {
   return new Promise((resolve, reject) => {

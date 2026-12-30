@@ -25,7 +25,7 @@ export const PROVIDER_REGISTRY = {
   openrouter: {
     catalogUrl: "https://openrouter.ai/models",
     pricingUrl: "https://openrouter.ai/models",
-    summary: "Broad catalog; start here to browse free text models.",
+    summary: "Browse free text models and media.",
     modalities: ["text", "image", "video"],
     path: "openrouter/v1",
     storedKey: true,
@@ -40,7 +40,7 @@ export const PROVIDER_REGISTRY = {
   google: {
     catalogUrl: "https://ai.google.dev/gemini-api/docs/models",
     pricingUrl: "https://ai.google.dev/gemini-api/docs/pricing",
-    summary: "Direct Gemini; free tier depends on your Google project.",
+    summary: "Gemini free tiers depend on your Google project.",
     modalities: ["text", "image", "video", "speech", "transcription"],
     path: "google-ai-studio/v1beta",
     storedKey: true,
@@ -56,8 +56,8 @@ export const PROVIDER_REGISTRY = {
   openai: {
     catalogUrl: "https://developers.openai.com/api/docs/models",
     pricingUrl: "https://developers.openai.com/api/docs/pricing",
-    summary: "Direct OpenAI; paid API access.",
-    modalities: ["text", "image", "speech", "transcription"],
+    summary: "Direct OpenAI API access.",
+    modalities: ["text", "image", "speech", "transcription", "live"],
     path: "openai",
     storedKey: true,
     freeDiscovery: false,
@@ -68,10 +68,26 @@ export const PROVIDER_REGISTRY = {
       "https://developers.cloudflare.com/ai-gateway/usage/providers/openai/",
     ],
   },
+  anthropic: {
+    catalogUrl:
+      "https://platform.claude.com/docs/en/about-claude/models/overview",
+    pricingUrl: "https://platform.claude.com/docs/en/about-claude/pricing",
+    summary: "Direct Claude API access.",
+    modalities: ["text"],
+    path: "anthropic/v1",
+    storedKey: true,
+    freeDiscovery: false,
+    auth: "Cloudflare stored Anthropic key, default alias",
+    nuance:
+      "Use Anthropic's model IDs. OpenRouter may spell the version differently and bills separately.",
+    sources: [
+      "https://developers.cloudflare.com/ai-gateway/usage/providers/anthropic/",
+    ],
+  },
   fal: {
     catalogUrl: "https://fal.ai/models",
     pricingUrl: "https://fal.ai/pricing",
-    summary: "Media generation; includes the saved cheap image option.",
+    summary: "Media generation, including low-cost Sana images.",
     modalities: ["image", "video", "speech", "transcription"],
     path: "fal",
     storedKey: true,
@@ -89,7 +105,7 @@ export const PROVIDER_REGISTRY = {
   replicate: {
     catalogUrl: "https://replicate.com/explore",
     pricingUrl: "https://replicate.com/pricing",
-    summary: "Image and video models; paid API access.",
+    summary: "Paid image and video models.",
     modalities: ["image", "video"],
     path: "replicate",
     storedKey: true,
@@ -101,13 +117,13 @@ export const PROVIDER_REGISTRY = {
   },
   "workers-ai": {
     // Patrick declined activation after verifying the daily allowance's value.
-    // Keep the tested adapter as reference; see docs/providers.md (2026-09-06).
+    // Keep the tested adapter as reference; see LEARNINGS.md (2026-09-06).
     enabled: false,
     monthlyBudgetUsd: 20,
     catalogUrl: "https://developers.cloudflare.com/workers-ai/models/",
     pricingUrl:
       "https://developers.cloudflare.com/workers-ai/platform/pricing/",
-    summary: "Left off by choice; small daily free allowance.",
+    summary: "Disabled because the daily free allowance is small.",
     modalities: ["image"],
     path: "",
     storedKey: false,

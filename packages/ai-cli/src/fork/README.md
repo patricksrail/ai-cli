@@ -1,58 +1,30 @@
 ---
 date_created: 2026-09-06
-date_updated: 2026-09-21
-summary: Where CLI behavior lives and how to follow model selection, routing and failure recovery.
+date_updated: 2026-12-29
+summary: Which files own fork behavior and where they connect to upstream ai-cli.
+related:
+  - ../../../../HANDOFF.md
+  - ../../../../SPEC.md
 ---
 
-# Fork customizations
+# Fork source map
 
-Start here to understand or change Patrick's ai-cli behavior. The CLI is self-contained: its model choices, aliases, Cloudflare authentication and fallback logic live in this repository. It does not import bricks or require access to that private repository to install or build.
+Keep routing policy here. The upstream command files parse input and hand explicit options to the SDK and job runner. This package builds on its own. [Bricks](https://github.com/patricksrail/bricks/tree/main/ai) contains separate examples that may lag the CLI.
 
-## Where to make a change
+| If you want to change…                | Edit                                                                                                                                            |
+| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Aliases, defaults or recovery order   | [model-preferences.json](model-preferences.json). [model-preferences.ts](model-preferences.ts) validates overrides and builds the offline feed. |
+| Provider support and catalog metadata | [providers.ts](providers.ts), [catalog.ts](catalog.ts), [google-pricing.ts](google-pricing.ts)                                                  |
+| CLI flags, defaults and price filters | [options.ts](options.ts), [defaults.ts](defaults.ts), [selection.ts](selection.ts)                                                              |
+| Discovery and account checks          | [models-command.ts](models-command.ts), [diagnostics.ts](diagnostics.ts), [alternatives.ts](alternatives.ts)                                    |
+| Hosted search                         | [web-search.ts](web-search.ts)                                                                                                                  |
+| Eligible recovery routes and errors   | [generation.ts](generation.ts) chooses candidates. [fallback.ts](fallback.ts) classifies errors and tries each route once.                      |
+| Terminal voice                        | [command](live/command.ts), [session](live/session.ts), [audio](live/audio.ts)                                                                  |
 
-| Change                                                                              | Owning file                                                              |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Preferred models, aliases, defaults, best/cheapest/free choices and fallback order  | [model-preferences.json](model-preferences.json)                         |
-| Read and validate those choices; expand aliases; produce the offline preferred feed | [model-preferences.ts](model-preferences.ts)                             |
-| Provider names, paths, capabilities, billing notes and source URLs                  | [providers.ts](providers.ts)                                             |
-| Hosted search tools and model-specific image flags                                  | [web-search.ts](web-search.ts)                                           |
-| Fetch catalogs and interpret Google free-tier metadata                              | [catalog.ts](catalog.ts), [google-pricing.ts](google-pricing.ts)         |
-| Select a default, best, cheapest or verified free model                             | [defaults.ts](defaults.ts), [selection.ts](selection.ts)                 |
-| Register command flags and apply the user's selection                               | [options.ts](options.ts)                                                 |
-| Choose permitted fallback routes; preserve Vercel retry behavior; explain failures  | [generation.ts](generation.ts)                                           |
-| Classify errors and attempt each permitted route once                               | [fallback.ts](fallback.ts)                                               |
-| Suggest similar models or the same model on another host, without inference         | [alternatives.ts](alternatives.ts)                                       |
-| Browse models and run setup diagnostics                                             | [models-command.ts](models-command.ts), [diagnostics.ts](diagnostics.ts) |
-| Construct SDK models; authenticate BYOK; submit/poll/download media                 | [../lib/gateway.ts](../lib/gateway.ts)                                   |
-| Run jobs, save outputs and report successful routes/attempts                        | [../lib/jobs.ts](../lib/jobs.ts)                                         |
+## Connections to upstream
 
-Tests sit beside the behavior they verify. `generation.test.ts` runs the CLI against simulated HTTP responses; `fallback.test.ts` tests recovery safety; `model-preferences.test.ts` tests the editable preference contract. Gateway/media tests remain beside `lib/gateway.ts`.
+- [program.ts](../program.ts) registers commands. [models.ts](../lib/models.ts) keeps Vercel discovery and defaults separate.
+- [gateway.ts](../lib/gateway.ts) creates SDK providers, strips provider credentials and maps authenticated polling and download URLs. [fal-video.ts](../lib/fal-video.ts) handles publisher endpoints. [wan-video.ts](../lib/wan-video.ts) handles the Wan canvas.
+- [jobs.ts](../lib/jobs.ts) and [media-jobs.ts](../lib/media-jobs.ts) report requested and actual routes. [video-jobs.ts](../lib/video-jobs.ts) saves the accepted operation for [video.ts](../commands/video.ts).
 
-## Follow one request
-
-For `ai text -m gemini-3.8-flash --fallbacks gpt-5.6-sol "hello"`:
-
-1. `options.ts` checks the flags. `lib/models.ts` expands the preferred alias using `model-preferences.ts`.
-2. `commands/text.ts` passes its parsed routing options and the `text` modality explicitly to `runJobs`. The modality controls recovery safety; the output label is only presentation.
-3. `generation.ts` builds the ordered candidates and applies any explicit provider or free-only restriction. It does not recursively add the fallback model's own list.
-4. `fallback.ts` runs each distinct candidate at most once. `gateway.ts` supplies the model instance and provider-specific transport for each attempt.
-5. `jobs.ts` saves the result and reports the requested route, actual successful route and attempts. Diagnostics go to stderr; JSON stays on stdout.
-
-There is no hidden async routing context. The caller passes the options that determine recovery. The existing `AI_CLI_FREE_ONLY` scope remains for the Workers AI billing guard and is restored after the command.
-
-## Behavior to preserve
-
-- Cloudflare AI Gateway `ai-cli` is the default. Provider credentials stay in Cloudflare under alias `default`; requests carry gateway authentication and strip provider headers/query keys.
-- **Gateway** is transport; **provider** is the billing host; **creator** made the model. `openrouter/openai/gpt-5.6-sol` selects OpenRouter for an OpenAI model.
-- `--provider` constrains every fallback. Explicit conflicting fallback routes fail before inference. `--free` excludes paid or unverified fallback routes.
-- Cloudflare recovery owns retry attempts and disables SDK retries. Vercel retains the upstream SDK retry defaults and does not use Cloudflare fallback routes.
-- Each generation attempt receives the command timeout. Cancelling stops recovery. An uncertain media submission or failed poll must not create another job; only a confirmed eligible rejection can recover.
-- Workers AI remains disabled by choice. Its retained adapter in `workers-ai.ts` still enforces its billing checks if explicitly enabled in the future.
-
-## Documentation and maintenance
-
-[Package README](../../README.md) explains installation and commands. [Provider guide](../../../../docs/providers.md) explains transport and billing. [Handoff](../../../../HANDOFF.md) records verified account state; [Learnings](../../../../LEARNINGS.md) records reusable findings; [Upstream sync](../../../../docs/upstream-sync.md) covers merges. Keep user-facing changes reflected in the package README, website docs and changelog.
-
-[bricks/ai](https://github.com/patricksrail/bricks/tree/main/ai) is a separate, evolving collection of reusable examples. It may lag this implementation. Consult this CLI for current routing, provider behavior and model choices; a change to either repository does not silently change the other.
-
-From the repository root, run `bun install`, `bun run test`, `bun run typecheck`, and `bun run build`. Rebuild before testing the installed `ai`. These commands require no bricks checkout or special Git URL configuration.
+Tests live beside each implementation. The [generation tests](generation.test.ts) exercise the source CLI. The [voice tests](live/live.test.ts) run the built Node command against a local server.

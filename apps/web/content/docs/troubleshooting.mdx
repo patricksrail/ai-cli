@@ -22,11 +22,17 @@ The gateway ID defaults to `ai-cli`. `CLOUDFLARE_API_TOKEN` is a fallback when `
 
 For an upstream `401` or `403`, confirm that the provider credential is active under the gateway's **Provider Keys** page and uses the `default` alias. Do not add a local provider API key: Cloudflare mode strips provider authorization and relies on BYOK.
 
-Nested provider IDs keep the route prefix and creator or owner, for example `openrouter/anthropic/claude-sonnet-4`, `replicate/prunaai/p-video`, or `fal/fal-ai/flux/schnell`. Fal is also accepted as `fal-ai/...`; `fal-ai/minimax/h3-max` selects the Fal host and MiniMax publisher/model.
+Nested provider IDs keep the route prefix and creator or owner, for example `openrouter/anthropic/claude-haiku-5.5`, `replicate/prunaai/p-video`, or `fal/fal-ai/flux/schnell`. Fal is also accepted as `fal-ai/...`; `fal-ai/minimax/h3-max` selects the Fal host and MiniMax publisher/model.
 
-A quota, billing, or credit error comes from the stored provider account. Add credit or enable billing there; changing the Cloudflare token does not change the provider balance.
+Cloudflare error `2044` means the request requires provider credentials and the gateway could not use one. Check the stored `default` key, gateway authentication and expiry. Error `2040` can indicate a gateway spend-limit issue. For a provider quota error, check that provider’s project and balance. `ai doctor` verifies catalog access only.
 
 Fal video generation is asynchronous. ai-cli submits the request, polls its status, fetches the result, and downloads the video; use the printed `ai video --resume <job-file>` command after a timeout or interruption to check that same job without submitting another. Handles are saved in `$XDG_STATE_HOME/ai-cli/video-jobs`, defaulting to `~/.local/state/ai-cli/video-jobs`. A client timeout does not cancel the provider job. See [Fal's queue documentation](https://fal.ai/docs/documentation/model-apis/inference/queue). Provider errors include Fal's `detail` or validation fields instead of an empty `Error:` line.
+
+## Live voice
+
+Use headphones and run `ai live --check`. If you hear nothing, check the terminal’s microphone permission and the default input and output devices. Run `bun install --frozen-lockfile` if the native audio package is missing.
+
+If the local test works, run `ai doctor --provider openai`. Live voice requires an OpenAI Realtime ID through Cloudflare. Gemini Live, OpenRouter and GPT Live are unsupported here. A disconnect ends the session. Start a new one when ready.
 
 ## Missing Vercel API key
 

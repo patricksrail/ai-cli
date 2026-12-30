@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Cloudflare fork — 2026-12-29
+
+- Add experimental `ai live` for OpenAI Realtime voice, a local `--check` and one piped `--pcm` turn.
+- Use the stored Anthropic key for `anthropic/…`. Use `openrouter/anthropic/…` for OpenRouter. Catalog discovery and opt-in web search support direct Claude.
+- Require provider credentials on Cloudflare requests to prevent Unified Billing fallback.
+- Update AI SDK to 7.1.22. Use SDK polling for Replicate images. Aborting or exhausting its polling limit can request cancellation.
+- Resolve saved image and video aliases before catalog lookup, including explicit provider overrides.
+- Use the AI SDK for Fal publisher videos and keep old job files readable. H3 Max now handles end frames, reference inputs, 1080p, audio settings and webhooks.
+- Honor fallbacks in `ai video start` after a confirmed quota or balance rejection. Both video commands stop after an uncertain submission to avoid duplicate charges.
+
 ### Cloudflare fork — 2026-12-28
 
 - Recover the December merge through upstream `fcdf85b`, including concurrent MCP requests and automatic Mac checkout rebuilds.

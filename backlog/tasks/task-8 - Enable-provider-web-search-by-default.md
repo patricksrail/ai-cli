@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-09-21 07:56'
-updated_date: '2026-09-21 08:12'
+updated_date: '2026-12-29 07:24'
 labels: []
 dependencies: []
 ordinal: 8000
@@ -34,11 +34,7 @@ Centralize SDK tools and media flags in one readable module per standalone repo;
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Central provider settings are in web-search.ts in each independent repo. CLI and bricks passed live current-news text checks through Google 2.5 Flash Lite, OpenAI GPT-5.6 Sol and OpenRouter GPT-5.6 Sol with source annotations. Google 3.8 Flash returned quota errors. Fal Nano Banana 2/Pro and Replicate Nano Banana 2 failed both news-image prompts. Matched sailboat controls passed on Fal and Replicate with search on and off, so this does not establish a general search-option failure. Defaults remain enabled as requested; limitations are documented in research/web-search-validation-2026-09-21.md. Deterministic tests verify native request fields, opt-out and fallback provider selection.
-
-Final combined run found two website documentation-route test failures; investigating before finalizing.
-
-Final validation: 315 CLI tests, 20 website tests, 18 bricks tests pass; typechecks and CLI/bricks builds pass. The two website failures were caused by invoking the tests from the monorepo root; running from apps/web resolved them without code changes. Lint retains 25 existing warnings, no new warnings/errors. OpenRouter final no-argument tool calls were rechecked live through both projects and passed.
+The initial implementation enabled search. Patrick subsequently chose opt-in after Google quota errors. The dated tests and links are in docs/providers.md. Both repos passed citation checks on Gemini 2.5 Flash Lite and GPT-5.6 Sol. Image controls passed but did not prove grounding.
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

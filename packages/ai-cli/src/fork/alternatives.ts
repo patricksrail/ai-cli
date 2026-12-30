@@ -3,6 +3,7 @@
 import { routeCloudflareModel } from "../lib/gateway.js";
 import type { GenerationModality as Modality } from "../lib/models.js";
 import { fetchCloudflareCatalog, type CatalogEntry } from "./catalog.js";
+import { providersFor } from "./providers.js";
 
 function distance(a: string, b: string): number {
   let row = Array.from({ length: b.length + 1 }, (_, i) => i);
@@ -23,7 +24,9 @@ function modelIdentity(id: string, modality: Modality): string {
     id,
     modality === "text" ? "language" : modality
   );
-  return route.provider === "google" || route.provider === "openai"
+  return route.provider === "google" ||
+    route.provider === "openai" ||
+    route.provider === "anthropic"
     ? `${route.provider}/${route.modelId}`
     : route.modelId;
 }
@@ -62,8 +65,7 @@ export async function findAlternatives(
   modality: Modality = "text"
 ) {
   const catalog = await fetchCloudflareCatalog(undefined, {
-    providers:
-      modality === "text" ? ["google", "openrouter", "openai"] : undefined,
+    providers: modality === "text" ? providersFor("text") : undefined,
     search: model.split("/").at(-1),
   });
   return {

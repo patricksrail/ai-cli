@@ -3,11 +3,12 @@
 import { runMcp } from "./commands/mcp.js";
 import { applyStoredKey, authErrorMessage, isAuthError } from "./lib/auth.js";
 import { CliUsageError } from "./lib/command.js";
+import { attemptsFor } from "./lib/media-jobs.js";
 import { createProgram } from "./program.js";
 
 const program = createProgram();
 
-if (!["login", "logout", "mcp"].includes(process.argv[2] ?? ""))
+if (!["login", "logout", "mcp", "live"].includes(process.argv[2] ?? ""))
   await applyStoredKey();
 
 if (process.argv[2] === "mcp") {
@@ -29,7 +30,14 @@ if (process.argv[2] === "mcp") {
         err instanceof Error
           ? { name: err.name, message: err.message }
           : { name: "Error", message: String(err) };
-      process.stdout.write(JSON.stringify({ success: false, error }) + "\n");
+      const attempts = attemptsFor(err);
+      process.stdout.write(
+        JSON.stringify({
+          success: false,
+          error,
+          attempts: attempts.length ? attempts : undefined,
+        }) + "\n"
+      );
     }
     if (err instanceof CliUsageError) {
       if (err.message) process.stderr.write(`error: ${err.message}\n`);

@@ -81,7 +81,19 @@ function catalogFetch(providers = ["openrouter"]) {
       }
       expect(url.startsWith("https://gateway.ai.cloudflare.com/")).toBe(true);
       expect(headers.get("cf-aig-authorization")).toBe("Bearer run-token");
+      expect(headers.get("cf-aig-no-wholesale")).toBe("true");
       expect(headers.has("Authorization")).toBe(false);
+      if (url.includes("/anthropic/v1/models")) {
+        expect(headers.get("anthropic-version")).toBe("2023-06-01");
+        expect(headers.has("x-api-key")).toBe(false);
+        const first = !url.includes("after_id=claude-a");
+        const id = first ? "claude-a" : "claude-b";
+        return json({
+          data: [{ id, display_name: "Claude" }],
+          has_more: first,
+          last_id: id,
+        });
+      }
       if (url.includes("openrouter"))
         return json({
           data: [
@@ -123,7 +135,13 @@ function catalogFetch(providers = ["openrouter"]) {
           ],
           next: null,
         });
-      return json({ data: [{ id: "whisper-1" }] });
+      return json({
+        data: [
+          { id: "whisper-1" },
+          { id: "gpt-live-1.2" },
+          { id: "gpt-live-transcribe" },
+        ],
+      });
     }
   ) as unknown as typeof fetch;
   return calls;
@@ -135,6 +153,7 @@ describe("Cloudflare discovery", () => {
       "openrouter",
       "google-ai-studio",
       "openai",
+      "anthropic",
       "fal",
       "replicate",
     ]);
@@ -143,6 +162,7 @@ describe("Cloudflare discovery", () => {
       "openrouter",
       "google",
       "openai",
+      "anthropic",
       "fal",
       "replicate",
     ]);
@@ -151,8 +171,17 @@ describe("Cloudflare discovery", () => {
     );
     expect(result.entries.map((e) => e.id)).toContain("fal/fal-ai/speech");
     expect(result.entries.map((e) => e.id)).toContain("replicate/owner/movie");
+    for (const id of ["openai/gpt-live-1.2", "openai/gpt-live-transcribe"])
+      expect(result.entries.find((e) => e.id === id)?.capabilities).toEqual([]);
     expect(JSON.stringify(result)).not.toContain("NEVER-PRINT");
-    expect(calls).toHaveLength(6);
+    expect(result.entries).toContainEqual(
+      expect.objectContaining({
+        id: "anthropic/claude-b",
+        name: "Claude",
+        capabilities: ["text"],
+      })
+    );
+    expect(calls).toHaveLength(8);
     expect(
       asGatewayModels(result.entries).languageImageModelIds.has(
         "google/gemini-test-image"
@@ -292,6 +321,24 @@ describe("free model pricing", () => {
 });
 
 describe("routing and browse flow", () => {
+  test("saved media aliases expand before discovery and respect the requested type", () => {
+    expect(qualifyProviderModels(undefined, "h3-max, p-video", "video")).toBe(
+      "fal/minimax/h3-max,replicate/prunaai/p-video"
+    );
+    expect(qualifyProviderModels(undefined, "sana,other", "image")).toBe(
+      "fal/fal-ai/sana,other"
+    );
+    expect(qualifyProviderModels("openai", "gpt-5.6-sol", "text")).toBe(
+      "openai/gpt-5.6-sol"
+    );
+    expect(() => qualifyProviderModels("fal", "sana", "video")).toThrow(
+      "sana does not support video"
+    );
+    expect(() => qualifyProviderModels("replicate", "h3-max", "video")).toThrow(
+      "No replicate route saved"
+    );
+  });
+
   test("all native namespaces survive provider qualification", () => {
     expect(
       qualifyProviderModels("openrouter", "openai/gpt-5,google/gemini")

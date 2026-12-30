@@ -40,6 +40,8 @@ async function request(
           AI_CLI_GATEWAY: "cloudflare",
           CLOUDFLARE_ACCOUNT_ID: "test",
           CLOUDFLARE_AI_GATEWAY_TOKEN: "test",
+          ANTHROPIC_API_KEY: "unused-local-key",
+          AI_CLI_ANTHROPIC_API_KEY: "unused-backup-key",
           FIXTURE_REQUESTS: capture,
         },
       }
@@ -63,10 +65,15 @@ async function request(
 for (const [route, expected] of [
   ["google/gemini-2.5-flash-lite", [{ googleSearch: {} }]],
   ["openai/gpt-5.6-sol", [{ type: "web_search" }]],
+  ["anthropic/claude-haiku-5-5", [{ type: "web_search_20250305" }]],
   ["openrouter/openai/gpt-5.6-sol", [{ type: "openrouter:web_search" }]],
 ] as const) {
   test(`CLI leaves search off unless opted in: ${route}`, async () => {
     const enabled = await request("text", route, true);
+    if (route.startsWith("anthropic/"))
+      expect(enabled.url).toBe(
+        "https://gateway.ai.cloudflare.com/v1/test/ai-cli/anthropic/v1/messages"
+      );
     expect((await request("text", route)).body.tools ?? []).toEqual([]);
     expect(enabled.body.tools).toMatchObject(expected);
     const disabled = await request("text", route, false);

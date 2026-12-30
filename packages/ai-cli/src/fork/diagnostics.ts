@@ -303,13 +303,14 @@ export function registerDiagnostics(program: Command) {
               process.stdout.write(wrapped(`Notes: ${row.nuance}`, "    "));
               for (const source of row.sources ?? [])
                 process.stdout.write(wrapped(source, "    "));
+              process.stdout.write("\n");
             }
-            process.stdout.write("\n");
           }
+          if (!opts.details) process.stdout.write("\n");
           if (opts.all)
             process.stdout.write(
               wrapped(
-                "Supported integrations; run ai doctor to check your account.",
+                "Run ai doctor to check which catalogs your account can reach.",
                 ""
               ) + "\n"
             );

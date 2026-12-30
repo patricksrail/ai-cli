@@ -33,30 +33,30 @@ export async function withGateway<T>(
   }
 }
 
+/** Resolve saved names before any command looks up a catalog. Unknown short
+ * names still use discovery. With --provider, IDs are native to that host,
+ * so the creator in e.g. openrouter/openai/gpt-5 must survive intact. */
 export function qualifyProviderModels(
-  provider: string,
-  model?: string
+  provider: string | undefined,
+  model?: string,
+  modality?: Modality
 ): string {
-  const selected = parseProvider(provider);
-  if (!model?.trim())
+  const selected = provider ? parseProvider(provider) : undefined;
+  if (!model?.trim()) {
+    if (!selected) throw new Error("--model requires a model ID");
     throw new Error(
-      "--provider requires --model with the provider's native model ID; browse with ai models --provider " +
-        selected
+      `--provider requires --model. Browse with ai models --provider ${selected}`
     );
+  }
   const preferences = modelPreferences();
-  // Treat --model as the provider's native ID when --provider is explicit.
-  // Thus --provider openrouter -m openai/gpt-5 routes to OpenRouter, and
-  // --provider openrouter -m openrouter/free keeps OpenRouter's native namespace.
   return model
     .split(",")
     .map((id) => {
-      const alias = preferences.preferred.find((m) => m.alias === id.trim());
-      return alias
-        ? resolveModel(id.trim(), {
-            provider: selected,
-            preferences,
-          }).route
-        : `${selected}/${id.trim()}`;
+      const name = id.trim();
+      if (!selected && !preferences.preferred.some((m) => m.alias === name))
+        return name;
+      return resolveModel(name, { provider: selected, modality, preferences })
+        .route;
     })
     .join(",");
 }
@@ -118,10 +118,22 @@ export function addRoutingOptions(
           await withGateway(options.gateway, async () => {
             if (options.fallback === false && options.fallbacks)
               throw new Error("Use --fallbacks or --no-fallback, not both");
-            if (options.fallbacks && resolveGatewayBackend() !== "cloudflare")
+            const cloudflare = resolveGatewayBackend() === "cloudflare";
+            if (options.fallbacks && !cloudflare)
               throw new Error("--fallbacks requires Cloudflare");
-            if (options.best || options.free || options.cheapest) {
-              if (resolveGatewayBackend() !== "cloudflare")
+            const preset = options.best || options.free || options.cheapest;
+            if (options.provider && !cloudflare)
+              throw new Error(
+                "--provider selects a Cloudflare BYOK provider; omit it for Vercel"
+              );
+            if (cloudflare && (options.model || (options.provider && !preset)))
+              options.model = qualifyProviderModels(
+                options.provider,
+                options.model,
+                modality
+              );
+            if (preset) {
+              if (!cloudflare)
                 throw new Error(
                   "--best, --free and --cheapest require Cloudflare"
                 );
@@ -132,37 +144,12 @@ export function addRoutingOptions(
                 throw new Error(
                   "Choose -m or a model selection flag (--best, --free, --cheapest)"
                 );
-              if (options.model && options.provider)
-                options.model = qualifyProviderModels(
-                  options.provider,
-                  options.model
-                );
-              if (
-                options.model &&
-                !options.provider &&
-                modelPreferences().preferred.some(
-                  (m) => m.alias === options.model
-                )
-              )
-                options.model = resolveModel(options.model, {
-                  modality,
-                  preferences: modelPreferences(),
-                }).route;
               const selected = await selectModel(modality, options);
               options.model = selected.id;
               if (!options.quiet)
                 process.stderr.write(
                   `Selected ${selected.id}: ${selected.reason}\n`
                 );
-            } else if (options.provider) {
-              if (resolveGatewayBackend() !== "cloudflare")
-                throw new Error(
-                  "--provider selects a Cloudflare BYOK provider; omit it for Vercel"
-                );
-              options.model = qualifyProviderModels(
-                options.provider,
-                options.model
-              );
             }
             // --free promises free generation; hosted search can be billed
             // separately even on a zero-token-price model (notably OpenRouter).

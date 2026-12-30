@@ -39,6 +39,8 @@ export CLOUDFLARE_AI_GATEWAY_TOKEN="your-ai-gateway-run-token"
 
 Cloudflare and gateway ID `ai-cli` are the defaults. Set `CLOUDFLARE_AI_GATEWAY_ID` only to select a different gateway. If `CLOUDFLARE_AI_GATEWAY_TOKEN` is unset, ai-cli falls back to `CLOUDFLARE_API_TOKEN`; either token must grant **AI Gateway Run**. Do not export provider keys: ai-cli removes provider authorization headers and Cloudflare injects the stored BYOK key.
 
+The normal install includes microphone and speaker support. Only `ai live` and `ai live --check` open local devices. Test them with `ai live --check` before starting a paid conversation.
+
 To use the upstream Vercel AI Gateway instead:
 
 ```bash

@@ -10,6 +10,8 @@ test('local launcher imports only Cloudflare auth and preserves explicit overrid
     'CLOUDFLARE_AI_GATEWAY_ID=ai-cli',
     'OPENROUTER_API_KEY=private-provider-key',
     'OPENAI_API_KEY=another-private-key',
+    'AI_CLI_ANTHROPIC_API_KEY=private-backup',
+    'ANTHROPIC_API_KEY=private-key',
     'AI_CLI_GATEWAY=vercel',
     'PATH=wrong',
     'echo shell-code-must-not-run',

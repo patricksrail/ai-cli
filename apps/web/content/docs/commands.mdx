@@ -174,9 +174,9 @@ For reference-to-video generation, `references.json` can contain:
 ai video "follow this motion" --input-references references.json --json -o ./clips/
 ```
 
-Specify `mediaType` for video URLs. SDK precedence rules apply: `frameImages`
-replace `inputReferences`, and a `first_frame` replaces `prompt.image`; warnings
-are retained in JSON. Duplicate frame roles are rejected locally.
+Specify `mediaType` for video URLs. On Cloudflare, choose either `--frame-images` or `--input-references`. The SDK ignores references when both are set. For a first frame with references, use `-i` with `--input-references` on models that support it. A `first_frame` takes precedence over `-i`. Duplicate frame roles are rejected locally.
+
+**OpenRouter video.** Use `ai video -i first.png` for one first frame. The [3.1.0 adapter](https://github.com/OpenRouterTeam/ai-sdk-provider/blob/89cf032d1bc4ffc3ad68e273aea32741f6738361/src/video/index.ts#L68-L108) omits generic last frames, references and audio choices. For models that support them, pass [native fields](https://openrouter.ai/docs/guides/overview/multimodal/video-generation) under `openrouter` in `--provider-options`. The adapter polls internally and has no resumable operation.
 
 Generation polls the SDK start/status API by default, avoiding a single long-lived
 video response. `--timeout` defaults to 600 seconds and bounds generation plus
@@ -206,6 +206,8 @@ download, preview, or concurrency flags. Keep the operation JSON private: provid
 metadata can contain a webhook signing secret. Reuse the same Gateway base URL,
 team, and authentication when checking it.
 
+On Cloudflare, `video start` includes `requested_model` and `attempts` in the JSON. The saved `model` is the route that accepted the job. Both video commands honor the same [fallback rules](/docs/models#preferred-aliases-and-failure-recovery) and never retry an uncertain submission, even with `--max-retries`. You can retry status checks using the saved file.
+
 `video status` performs one check and prints SDK `pending`, `completed`, or
 `error` status. By default it returns URLs/base64 data without downloading.
 `--download` saves completed videos and returns a manifest; `--output` requires
@@ -225,7 +227,7 @@ guide generation and do not guarantee exact frame matching.
 
 ### Recover a blocking video job
 
-For MiniMax H3 Max through Fal, the CLI selects [text-to-video](https://fal.ai/models/minimax/h3-max/text-to-video/api) or [image-to-video](https://fal.ai/models/minimax/h3-max/image-to-video/api) from the input and handles Fal queue polling automatically. An input image can be supplied with `-i` or stdin.
+With `-m h3-max`, the CLI selects Fal's [text](https://fal.ai/models/minimax/h3-max/text-to-video/api), [image](https://fal.ai/models/minimax/h3-max/image-to-video/api) or [reference](https://fal.ai/models/minimax/h3-max/reference-to-video/api) endpoint from the inputs. Supply a local first frame with `-i` or stdin. The SDK sends it inline. The short side of `--resolution` selects 480p, 768p or 1080p.
 
 A blocking `ai video` run saves resumable SDK video operations (including Fal and H3 Max) under `$XDG_STATE_HOME/ai-cli/video-jobs`, defaulting to `~/.local/state/ai-cli/video-jobs`. It prints a recovery command after submission:
 
@@ -247,7 +249,13 @@ For Fal's [Wan 2.2 5B image-to-video model](https://fal.ai/models/fal-ai/wan/v2.
 
 ## text
 
-Generate text from a prompt.
+Hosted search defaults off. Use `--web-search` for [Google grounding](https://ai.google.dev/gemini-api/docs/google-search), [OpenAI Responses](https://developers.openai.com/api/docs/guides/tools-web-search), [Anthropic web search](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool) or [OpenRouter’s server tool](https://openrouter.ai/docs/guides/features/server-tools/web-search). Each attempt uses its own provider’s tool. Search can cost extra. `--free` disables it. The model may skip the tool, so check the returned sources.
+
+```sh
+ai text -m gemini-2.5-flash-lite --web-search --no-fallback "Search today’s news and cite sources"
+```
+
+Image search is model-specific. The [search settings](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/web-search.ts) cover selected Gemini and Nano Banana models. Passing the setting does not establish that an image used search. See the [test notes](https://github.com/patricksrail/ai-cli/blob/main/docs/providers.md#free-models-and-search).
 
 ```bash
 ai text "explain quantum computing"
@@ -293,6 +301,21 @@ ai text "summarize this" < notes.txt
 </Properties>
 
 ---
+
+## live
+
+Use headphones. `ai live --check` records two seconds and plays them back locally. Plain `ai live` opens a paid voice session on OpenAI Realtime 2.1 mini through Cloudflare. Wait for the listening prompt. Speak over a reply to interrupt it. Ctrl+C ends the session.
+
+```sh
+ai live --check
+ai live                                    # pause to end each turn
+ai live --turn-detection semantic-vad       # let the model detect a complete thought
+ai live --turn-detection disabled           # Enter to start, Enter to send
+ai live -m openai/gpt-realtime-2.1
+ai live --pcm < question.pcm > answer.pcm  # one turn without devices
+```
+
+`--pcm` expects raw 24 kHz mono signed 16-bit little-endian audio. Replies use the same format. Transcripts and status go to stderr. Only interactive use and `--check` load the mic and speaker packages. No automatic fallback, recording to disk or reconnect. This experimental command is terminal-only and stays out of MCP. See the [voice guide](https://github.com/patricksrail/ai-cli/blob/main/docs/live.md) for limits and tested routes.
 
 ## audio
 
@@ -452,7 +475,7 @@ ai models --gateway vercel --type evaluation
     Gateway backend; overrides AI_CLI_GATEWAY.
   </Property>
   <Property name="--provider" type="string">
-    Host: openrouter, google, openai, fal, or replicate.
+    Cloudflare host. See `ai providers --all`.
   </Property>
   <Property name="--creator" type="string">
     Filter by model author, such as google within OpenRouter.
@@ -502,6 +525,8 @@ Text, image, video, speech and transcription commands accept the following optio
 </Properties>
 
 ```bash
+ai text -m "anthropic/claude-haiku-5-5" "hello"
+ai text -m "openrouter/anthropic/claude-haiku-5.5" "hello"
 ai text --provider openrouter -m google/gemini-2.5-flash-lite "hello"
 ai image --provider fal -m fal-ai/flux/schnell "a sunset"
 ai video --provider replicate -m prunaai/p-video "a paper airplane"
@@ -515,7 +540,7 @@ With `--gateway vercel`, model discovery accepts `--base-url`, `--scope`, and `-
 
 ## Model selection and diagnostics
 
-All generation commands advertise `--best`, `--free`, and `--cheapest`. Plain text defaults to direct Google 3.8 Flash. `--best` uses saved preferences; `--best --free` selects a saved free preference that is currently listed. `--free` selects OpenRouter zero-price or Google free-tier eligible models. `--cheapest` uses the saved low-cost preference: GPT-5.6 Luna through OpenRouter for text. For images, `--cheapest` selects Sana through Fal; add `--size 512x512` for a small draft. Other unset media preferences require an explicit model or a preference edit. Normal generation can recover through the saved paid routes; `--free` restricts every recovery route and `--no-fallback` disables recovery. See [Models](/docs/models) for pricing scope and the editable preference file.
+Text, image, video, speech and transcription commands advertise `--best`, `--free`, and `--cheapest`. Plain text defaults to direct Google 3.8 Flash. `--best` uses saved preferences; `--best --free` selects a saved free preference that is currently listed. `--free` selects OpenRouter zero-price or Google free-tier eligible models. `--cheapest` uses the saved low-cost preference: GPT-5.6 Luna through OpenRouter for text. For images, `--cheapest` selects Sana through Fal; add `--size 512x512` for a small draft. Other unset media preferences require an explicit model or a preference edit. Normal generation can recover through the saved paid routes; `--free` restricts every recovery route and `--no-fallback` disables recovery. See [Models](/docs/models) for pricing scope and the editable preference file.
 
 ```bash
 ai text --free "hello"

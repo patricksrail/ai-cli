@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createFal } from "@ai-sdk/fal";
+import { createReplicate } from "@ai-sdk/replicate";
+import { generateImage, experimental_startVideo as startVideo } from "ai";
 
 import {
   cloudflareProviderBaseURL,
   createCloudflareByokFetch,
-  createCloudflareFalQueueVideoModel,
-  createCloudflareFalClientFetch,
   createCloudflareFalFetch,
   createCloudflareGoogleVideoDownload,
   createCloudflareOpenRouterVideoDownload,
@@ -141,7 +141,10 @@ describe("resolveCloudflareGatewayConfig", () => {
     ).toEqual({
       accountId: "account",
       gatewayId: "production",
-      headers: { "cf-aig-authorization": "Bearer secret-token" },
+      headers: {
+        "cf-aig-authorization": "Bearer secret-token",
+        "cf-aig-no-wholesale": "true",
+      },
     });
   });
 
@@ -152,7 +155,10 @@ describe("resolveCloudflareGatewayConfig", () => {
         CLOUDFLARE_AI_GATEWAY_TOKEN: "run-token",
         CLOUDFLARE_API_TOKEN: "management-token",
       }).headers
-    ).toEqual({ "cf-aig-authorization": "Bearer run-token" });
+    ).toEqual({
+      "cf-aig-authorization": "Bearer run-token",
+      "cf-aig-no-wholesale": "true",
+    });
   });
 });
 
@@ -200,12 +206,25 @@ describe("routeCloudflareModel", () => {
     });
   });
 
-  test("routes creator-style text through OpenRouter with the full id", () => {
+  test("a direct Anthropic ID and a nested OpenRouter ID select separate keys", () => {
     expect(
-      routeCloudflareModel("anthropic/claude-sonnet-4.5", "language")
+      routeCloudflareModel("anthropic/claude-haiku-5-5", "language")
+    ).toEqual({
+      provider: "anthropic",
+      modelId: "claude-haiku-5-5",
+    });
+    expect(
+      routeCloudflareModel("openrouter/anthropic/claude-sonnet-4.5", "language")
     ).toEqual({
       provider: "openrouter",
       modelId: "anthropic/claude-sonnet-4.5",
+    });
+  });
+
+  test("unregistered text prefixes stay part of an OpenRouter ID", () => {
+    expect(routeCloudflareModel("vendor/chat", "language")).toEqual({
+      provider: "openrouter",
+      modelId: "vendor/chat",
     });
   });
 
@@ -246,6 +265,8 @@ describe("createCloudflareByokFetch", () => {
       headers: {
         authorization: "Bearer provider-secret",
         "x-goog-api-key": "provider-secret",
+        "x-api-key": "provider-secret",
+        "cf-aig-no-wholesale": "false",
         "cf-aig-authorization": "Bearer cloudflare-token",
         "content-type": "application/json",
       },
@@ -255,6 +276,8 @@ describe("createCloudflareByokFetch", () => {
     const headers = new Headers(calls[0]?.init?.headers);
     expect(headers.has("authorization")).toBe(false);
     expect(headers.has("x-goog-api-key")).toBe(false);
+    expect(headers.has("x-api-key")).toBe(false);
+    expect(headers.get("cf-aig-no-wholesale")).toBe("true");
     expect(headers.get("cf-aig-authorization")).toBe("Bearer cloudflare-token");
     expect(headers.get("content-type")).toBe("application/json");
   });
@@ -370,231 +393,187 @@ describe("createCloudflareFalFetch", () => {
   });
 });
 
-describe("createCloudflareFalClientFetch", () => {
-  test("authenticates only Cloudflare proxy requests", async () => {
-    const { calls, fetchFunction } = sequentialFetch([
-      new Response("gateway"),
-      new Response("direct"),
-    ]);
-    const falClientFetch = createCloudflareFalClientFetch(
-      { "cf-aig-authorization": "Bearer cloudflare-token" },
-      fetchFunction
-    );
+describe("Fal publisher video through the native SDK", () => {
+  const originalFetch = globalThis.fetch;
+  const endpoint = "https://queue.fal.run/minimax/h3-max";
+  const responseUrl = `${endpoint}/requests/job-id`;
+  const accepted = () =>
+    jsonResponse({ request_id: "job-id", response_url: responseUrl });
+  function setup(...responses: Response[]) {
+    process.env.AI_CLI_GATEWAY = "cloudflare";
+    process.env.CLOUDFLARE_ACCOUNT_ID = "account";
+    process.env.CLOUDFLARE_AI_GATEWAY_ID = "gateway";
+    process.env.CLOUDFLARE_AI_GATEWAY_TOKEN = "cloudflare-token";
+    process.env.FAL_KEY = "must-not-be-forwarded";
+    const { calls, fetchFunction } = sequentialFetch(responses);
+    globalThis.fetch = fetchFunction;
+    return {
+      calls,
+      headers: (index: number) => new Headers(calls[index]?.init?.headers),
+      body: (index: number) => JSON.parse(String(calls[index]?.init?.body)),
+    };
+  }
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
 
-    await falClientFetch(FAL_BASE_URL, {
-      headers: { authorization: "Key provider-placeholder" },
+  test("preserves the publisher, numeric seconds, false, zero and the webhook without saving its secret", async () => {
+    const { calls, headers, body } = setup(accepted());
+    const webhookUrl = "https://example.com/webhook?secret=value";
+    const start = await startVideo({
+      model: videoModel("fal/minimax/h3-max"),
+      prompt: "A paper boat crosses a puddle",
+      duration: 0.92,
+      resolution: "1920x1080",
+      aspectRatio: "16:9",
+      seed: 0,
+      generateAudio: false,
+      providerOptions: { fal: { prompt_expansion_mode: "quality" } },
+      webhookUrl,
+      maxRetries: 0,
     });
-    await falClientFetch("https://v3.fal.media/video.mp4");
-
-    const gatewayHeaders = new Headers(calls[0]?.init?.headers);
-    expect(gatewayHeaders.has("authorization")).toBe(false);
-    expect(gatewayHeaders.get("cf-aig-authorization")).toBe(
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.input).toBe(FAL_BASE_URL);
+    expect(headers(0).has("authorization")).toBe(false);
+    expect(headers(0).get("cf-aig-authorization")).toBe(
       "Bearer cloudflare-token"
     );
-    expect(
-      new Headers(calls[1]?.init?.headers).has("cf-aig-authorization")
-    ).toBe(false);
-  });
-
-  test("marks only official-client POST balance locks as rejected submissions", async () => {
-    const locked = () =>
-      jsonResponse({ detail: "User is locked. Reason: TOP_UP." }, 403);
-    const { fetchFunction } = sequentialFetch([locked(), locked()]);
-    const falClientFetch = createCloudflareFalClientFetch(
-      { "cf-aig-authorization": "Bearer cloudflare-token" },
-      fetchFunction
+    expect(headers(0).get("x-fal-target-url")).toBe(
+      `${endpoint}/text-to-video?fal_webhook=${encodeURIComponent(webhookUrl)}`
     );
-    const submitTarget = "https://queue.fal.run/minimax/h3-max/text-to-video";
-
-    await expect(
-      falClientFetch(FAL_BASE_URL, {
-        method: "POST",
-        headers: { "x-fal-target-url": submitTarget },
-      })
-    ).rejects.toMatchObject({
-      code: "TOP_UP",
-      requestSubmitted: false,
-      url: submitTarget,
-    });
-
-    const poll = await falClientFetch(FAL_BASE_URL, {
-      method: "GET",
-      headers: {
-        "x-fal-target-url": `${submitTarget}/requests/id/status`,
-      },
-    });
-    expect(poll.status).toBe(403);
-  });
-});
-
-describe("createCloudflareFalQueueVideoModel", () => {
-  test("uses Fal's official Cloudflare proxy flow without changing publisher namespaces", async () => {
-    let clientSettings: unknown;
-    let submission: { endpointId: string; options: unknown } | undefined;
-    const model = createCloudflareFalQueueVideoModel(
-      "minimax/h3-max/text-to-video",
-      {
-        CLOUDFLARE_ACCOUNT_ID: "account",
-        CLOUDFLARE_AI_GATEWAY_ID: "gateway",
-        CLOUDFLARE_AI_GATEWAY_TOKEN: "cloudflare-token",
-      },
-      (settings) => {
-        clientSettings = settings;
-        return {
-          async submit(endpointId, options) {
-            submission = { endpointId, options };
-            return { request_id: "fal-request-id" };
-          },
-          async status() {
-            return { status: "COMPLETED" };
-          },
-          async result() {
-            return {
-              requestId: "fal-request-id",
-              data: {
-                video: {
-                  url: "https://v3.fal.media/video.mp4",
-                  content_type: "video/mp4",
-                  width: 1366,
-                  height: 768,
-                },
-              },
-            };
-          },
-        };
-      }
-    );
-
-    const started = await model.doStart!({
+    expect(body(0)).toEqual({
       prompt: "A paper boat crosses a puddle",
-      n: 1,
-      aspectRatio: "16:9",
-      resolution: "1366x768",
-      duration: 5,
-      fps: undefined,
-      seed: 42,
-      image: undefined,
-      frameImages: undefined,
-      inputReferences: undefined,
-      generateAudio: undefined,
-      providerOptions: {},
-      headers: { "x-title": "ai-cli", ignored: undefined },
+      duration: 0.92,
+      resolution: "1080P",
+      aspect_ratio: "16:9",
+      seed: 0,
+      generate_audio: false,
+      prompt_expansion_mode: "quality",
     });
-
-    const result = await model.doStatus!({ operation: started.operation });
-    expect(result.status).toBe("completed");
-    if (result.status !== "completed")
-      throw new Error("Expected completed video");
-
-    expect(clientSettings).toMatchObject({
-      proxyUrl: { url: FAL_BASE_URL, when: "always" },
+    expect(start.operation).toEqual({
+      submitUrl: `${endpoint}/text-to-video`,
+      responseUrl,
     });
-    expect(typeof (clientSettings as { fetch?: unknown }).fetch).toBe(
-      "function"
+    expect(start.response.headers?.["x-request-id"]).toBe("job-id");
+  });
+
+  test("sends first and last frames, an end frame alone, or typed references to the matching endpoint", async () => {
+    const { headers, body } = setup(accepted(), accepted(), accepted());
+    const model = videoModel("fal-ai/minimax/h3-max");
+    const first = "https://example.com/first.jpg";
+    const last = "https://example.com/last.jpg";
+    const clip = "https://example.com/clip.mp4";
+    await startVideo({
+      model,
+      prompt: "Float",
+      frameImages: [
+        { image: first, frameType: "first_frame" },
+        { image: last, frameType: "last_frame" },
+      ],
+    });
+    await startVideo({
+      model,
+      prompt: "Float",
+      frameImages: [{ image: last, frameType: "last_frame" }],
+    });
+    const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    await startVideo({
+      model,
+      prompt: { image: png, text: "Float" },
+      inputReferences: [first, { data: clip, mediaType: "video/mp4" }],
+    });
+    expect(headers(0).get("x-fal-target-url")).toBe(
+      `${endpoint}/image-to-video`
     );
-    expect("credentials" in (clientSettings as object)).toBe(false);
-    expect(submission).toEqual({
-      endpointId: "minimax/h3-max/text-to-video",
-      options: {
-        input: {
-          prompt: "A paper boat crosses a puddle",
-          aspect_ratio: "16:9",
-          duration: 5,
-          resolution: "768P",
-          seed: 42,
-          prompt_expansion_mode: "balanced",
-          enable_safety_checker: true,
-        },
-        abortSignal: undefined,
-        headers: { "x-title": "ai-cli" },
-      },
+    expect(body(0)).toMatchObject({ image_url: first, end_image_url: last });
+    expect(headers(1).get("x-fal-target-url")).toBe(
+      `${endpoint}/image-to-video`
+    );
+    expect(body(1)).toEqual({ prompt: "Float", end_image_url: last });
+    expect(headers(2).get("x-fal-target-url")).toBe(
+      `${endpoint}/reference-to-video`
+    );
+    expect(body(2)).toMatchObject({
+      image_url: "data:image/png;base64,iVBORw0KGgo=",
+      reference_image_urls: [first],
+      reference_video_urls: [clip],
     });
-    expect(result.videos).toEqual([
-      {
-        type: "url",
-        url: "https://v3.fal.media/video.mp4",
-        mediaType: "video/mp4",
-      },
+  });
+
+  test("rejects incompatible H3 inputs before starting a paid job", async () => {
+    const { calls } = setup();
+    const model = videoModel("fal/minimax/h3-max/text-to-video");
+    await expect(
+      startVideo({
+        model,
+        prompt: "Float",
+        inputReferences: ["https://example.com/ref.jpg"],
+      })
+    ).rejects.toThrow("conflict");
+    await expect(
+      startVideo({ model, prompt: "Float", fps: 24 })
+    ).rejects.toThrow("--fps");
+    await expect(
+      startVideo({ model, prompt: "Float", resolution: "1280x720" })
+    ).rejects.toThrow("1080");
+    expect(calls).toHaveLength(0);
+  });
+
+  test("a different publisher keeps its own endpoint and Fal options", async () => {
+    const { headers, body } = setup(accepted());
+    await startVideo({
+      model: videoModel("fal/bytedance/seedance-2.5/text-to-video"),
+      prompt: "Sail",
+      providerOptions: { fal: { duration: "auto", resolution: "720p" } },
+    });
+    expect(headers(0).get("x-fal-target-url")).toBe(
+      "https://queue.fal.run/bytedance/seedance-2.5/text-to-video"
+    );
+    expect(body(0)).toEqual({
+      prompt: "Sail",
+      duration: "auto",
+      resolution: "720p",
+    });
+  });
+
+  test("reads legacy operations with GET only and keeps provider errors", async () => {
+    const { calls, headers } = setup(
+      jsonResponse({ detail: "Request is still in progress" }, 400),
+      jsonResponse({ video: { url: "https://v3.fal.media/video.mp4" } }),
+      jsonResponse({})
+    );
+    const model = videoModel("fal/minimax/h3-max");
+    const operation = {
+      endpointId: "minimax/h3-max/image-to-video",
+      requestId: "job-id",
+    };
+    expect(await model.doStatus!({ operation })).toMatchObject({
+      status: "pending",
+    });
+    expect(await model.doStatus!({ operation })).toMatchObject({
+      status: "completed",
+      videos: [
+        {
+          type: "url",
+          url: "https://v3.fal.media/video.mp4",
+          mediaType: "video/mp4",
+        },
+      ],
+      providerMetadata: { fal: { requestId: "job-id" } },
+      response: { headers: { "x-request-id": "job-id" } },
+    });
+    await expect(model.doStatus!({ operation })).rejects.toThrow(
+      "No video URL"
+    );
+    await expect(
+      model.doStatus!({ operation: { requestId: "incomplete" } })
+    ).rejects.toThrow("Invalid Fal video operation");
+    expect(calls.map((c) => new Request(c.input, c.init).method)).toEqual([
+      "GET",
+      "GET",
+      "GET",
     ]);
-    expect(result.response.headers).toEqual({
-      "x-request-id": "fal-request-id",
-    });
-  });
-
-  test("selects H3 Max image-to-video from the short provider model ID", async () => {
-    let endpointId: string | undefined;
-    let input: Record<string, unknown> | undefined;
-    const model = createCloudflareFalQueueVideoModel(
-      "minimax/h3-max",
-      {
-        CLOUDFLARE_ACCOUNT_ID: "account",
-        CLOUDFLARE_API_TOKEN: "cloudflare-token",
-      },
-      () => ({
-        async submit(endpoint, options) {
-          endpointId = endpoint;
-          input = options.input;
-          return { request_id: "request" };
-        },
-        async status() {
-          return { status: "IN_PROGRESS" };
-        },
-        async result() {
-          throw new Error("Pending jobs must not fetch results");
-        },
-      })
-    );
-
-    const started = await model.doStart!({
-      prompt: "Animate this",
-      n: 1,
-      aspectRatio: undefined,
-      resolution: undefined,
-      duration: undefined,
-      fps: undefined,
-      seed: undefined,
-      image: { type: "url", url: "https://example.com/input.png" },
-      frameImages: undefined,
-      inputReferences: undefined,
-      generateAudio: undefined,
-      providerOptions: {},
-    });
-
-    expect(
-      await model.doStatus!({ operation: started.operation })
-    ).toMatchObject({ status: "pending" });
-    expect(endpointId).toBe("minimax/h3-max/image-to-video");
-    expect(input?.image_url).toBe("https://example.com/input.png");
-  });
-
-  test("fails clearly when Fal completes without a video URL", async () => {
-    const model = createCloudflareFalQueueVideoModel(
-      "minimax/h3-max",
-      {
-        CLOUDFLARE_ACCOUNT_ID: "account",
-        CLOUDFLARE_API_TOKEN: "cloudflare-token",
-      },
-      () => ({
-        async submit() {
-          return { request_id: "request" };
-        },
-        async status() {
-          return { status: "COMPLETED" };
-        },
-        async result() {
-          return { requestId: "request", data: {} };
-        },
-      })
-    );
-
-    expect(
-      model.doStatus!({
-        operation: {
-          endpointId: "minimax/h3-max/text-to-video",
-          requestId: "request",
-        },
-      })
-    ).rejects.toThrow("without a video result");
+    expect(headers(0).get("x-fal-target-url")).toBe(responseUrl);
   });
 });
 
@@ -634,8 +613,7 @@ describe("createCloudflareReplicateFetch", () => {
     ]);
     const cloudflareFetch = createCloudflareReplicateFetch(
       REPLICATE_BASE_URL,
-      fetchFunction,
-      0
+      fetchFunction
     );
 
     await cloudflareFetch(
@@ -670,8 +648,7 @@ describe("createCloudflareReplicateFetch", () => {
     ]);
     const cloudflareFetch = createCloudflareReplicateFetch(
       REPLICATE_BASE_URL,
-      fetchFunction,
-      0
+      fetchFunction
     );
     const request = new Request(
       `${REPLICATE_BASE_URL}/models/black-forest-labs/flux-2-pro/predictions`,
@@ -699,65 +676,70 @@ describe("createCloudflareReplicateFetch", () => {
     });
   });
 
-  test("turns Replicate image requests into gateway-polled responses", async () => {
-    const { calls, fetchFunction } = sequentialFetch([
-      jsonResponse({
-        id: "prediction-1",
-        status: "starting",
-        urls: { get: "https://api.replicate.com/v1/predictions/prediction-1" },
-      }),
-      jsonResponse({
-        id: "prediction-1",
-        status: "processing",
-        urls: { get: "https://api.replicate.com/v1/predictions/prediction-1" },
-      }),
-      jsonResponse({
-        id: "prediction-1",
-        status: "succeeded",
-        output: ["https://replicate.delivery/image.webp"],
-        urls: { get: "https://api.replicate.com/v1/predictions/prediction-1" },
-      }),
-    ]);
-    const cloudflareFetch = createCloudflareReplicateFetch(
-      REPLICATE_BASE_URL,
-      fetchFunction,
-      0
-    );
-
-    const response = await cloudflareFetch(
-      `${REPLICATE_BASE_URL}/models/owner/model/predictions`,
-      {
-        method: "POST",
-        headers: {
-          authorization: "Bearer provider-secret",
-          "cf-aig-authorization": "Bearer cloudflare-token",
-          prefer: "wait",
-        },
-        body: "{}",
-      }
-    );
-
-    expect(response.ok).toBe(true);
-    expect(await response.json()).toMatchObject({
-      id: "prediction-1",
-      status: "succeeded",
-      output: ["https://replicate.delivery/image.webp"],
-      urls: {
-        get: `${REPLICATE_BASE_URL}/predictions/prediction-1`,
+  function predict(fetchFunction: typeof fetch, maxPollAttempts = 3) {
+    const replicate = createReplicate({
+      baseURL: REPLICATE_BASE_URL,
+      apiToken: "provider-placeholder",
+      headers: { "cf-aig-authorization": "Bearer cloudflare-token" },
+      fetch: createCloudflareReplicateFetch(REPLICATE_BASE_URL, fetchFunction),
+    });
+    return generateImage({
+      model: replicate.image("owner/model"),
+      prompt: "a boat",
+      maxRetries: 0,
+      providerOptions: {
+        replicate: { pollIntervalMillis: 1, maxPollAttempts },
       },
     });
-    expect(calls).toHaveLength(3);
-    expect(new Headers(calls[0]?.init?.headers).has("prefer")).toBe(false);
-    expect(calls[1]?.input).toBe(
-      `${REPLICATE_BASE_URL}/predictions/prediction-1`
+  }
+
+  test("the SDK polls via the gateway and downloads the image without credentials", async () => {
+    const prediction = {
+      id: "prediction-1",
+      urls: { get: "https://api.replicate.com/v1/predictions/prediction-1" },
+    };
+    const output = "https://replicate.delivery/image.png";
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7ioAAAAASUVORK5CYII=",
+      "base64"
     );
-    for (const call of calls) {
-      const headers = new Headers(call.init?.headers);
+    const { calls, fetchFunction } = sequentialFetch([
+      jsonResponse({ ...prediction, status: "starting" }),
+      jsonResponse({ ...prediction, status: "processing" }),
+      jsonResponse({ ...prediction, status: "succeeded", output: [output] }),
+      new Response(png, { headers: { "content-type": "image/png" } }),
+    ]);
+
+    const { image } = await predict(fetchFunction);
+    expect(Buffer.from(image.uint8Array)).toEqual(png);
+    expect(calls.map(({ input }) => String(input))).toEqual([
+      `${REPLICATE_BASE_URL}/models/owner/model/predictions`,
+      `${REPLICATE_BASE_URL}/predictions/prediction-1`,
+      `${REPLICATE_BASE_URL}/predictions/prediction-1`,
+      output,
+    ]);
+    for (const { input, init } of calls) {
+      const headers = new Headers(init?.headers);
       expect(headers.has("authorization")).toBe(false);
+      expect(headers.has("prefer")).toBe(false);
       expect(headers.get("cf-aig-authorization")).toBe(
-        "Bearer cloudflare-token"
+        input === output ? null : "Bearer cloudflare-token"
       );
     }
+  });
+
+  test("the SDK requests cancellation through the gateway when it stops polling", async () => {
+    const { calls, fetchFunction } = sequentialFetch([
+      jsonResponse({ id: "slow", status: "starting" }),
+      jsonResponse({ id: "slow", status: "processing" }),
+      jsonResponse({}),
+    ]);
+    await expect(predict(fetchFunction, 1)).rejects.toThrow("did not complete");
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(calls.at(-1)?.input).toBe(
+      `${REPLICATE_BASE_URL}/predictions/slow/cancel`
+    );
+    expect(calls.at(-1)?.init?.method).toBe("POST");
   });
 
   test("rewrites video status URLs without blocking the start call", async () => {
@@ -770,8 +752,7 @@ describe("createCloudflareReplicateFetch", () => {
     ]);
     const cloudflareFetch = createCloudflareReplicateFetch(
       REPLICATE_BASE_URL,
-      fetchFunction,
-      0
+      fetchFunction
     );
 
     const response = await cloudflareFetch(
@@ -795,21 +776,9 @@ describe("createCloudflareReplicateFetch", () => {
         error: "model rejected the input",
       }),
     ]);
-    const cloudflareFetch = createCloudflareReplicateFetch(
-      REPLICATE_BASE_URL,
-      fetchFunction,
-      0
+    await expect(predict(fetchFunction)).rejects.toThrow(
+      "model rejected the input"
     );
-
-    const response = await cloudflareFetch(
-      `${REPLICATE_BASE_URL}/models/owner/model/predictions`,
-      { method: "POST", headers: { prefer: "wait" }, body: "{}" }
-    );
-
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({
-      error: "model rejected the input",
-    });
   });
 
   test("passes Replicate delivery bytes through without parsing them", async () => {
@@ -830,8 +799,7 @@ describe("createCloudflareReplicateFetch", () => {
     const { fetchFunction } = sequentialFetch([binaryResponse]);
     const cloudflareFetch = createCloudflareReplicateFetch(
       REPLICATE_BASE_URL,
-      fetchFunction,
-      0
+      fetchFunction
     );
 
     const response = await cloudflareFetch(

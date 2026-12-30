@@ -174,9 +174,9 @@ export function Features() {
           <Spotlight
             tone="iron"
             title="Provider keys stay in Cloudflare."
-            description="Access text, image, video, speech, and transcription models through an authenticated Cloudflare AI Gateway with stored BYOK credentials."
+            description="Use your own provider accounts through Cloudflare AI Gateway for text, images, video and audio, including live voice."
             bullets={[
-              "route directly to Google, OpenAI, OpenRouter, Replicate, or Fal",
+              "choose Anthropic, Google, OpenAI, OpenRouter, Replicate or Fal",
               "keep provider credentials out of the CLI environment",
               "browse providers, check setup with ai doctor, and choose --free or --best",
             ]}

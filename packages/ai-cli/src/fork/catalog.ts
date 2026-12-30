@@ -193,8 +193,10 @@ function normalizeGoogle(row: Row): CatalogEntry {
 
 function normalizeOpenAI(row: Row): CatalogEntry {
   const id: string = row.id;
-  // OpenAI's list API lacks modalities. Keep unfamiliar IDs unclassified rather
-  // than advertising embeddings/realtime models as working text commands.
+  // OpenAI's list API lacks modalities. Streaming models (including
+  // gpt-live-transcribe) don't accept ordinary text or file requests.
+  if (/^gpt-(live|realtime)\b/.test(id))
+    return entry("openai", id, [], { released: row.created });
   const capabilities: Modality[] = /transcribe|^whisper/.test(id)
     ? ["transcription"]
     : /tts/.test(id)
@@ -299,6 +301,10 @@ async function providerEntries(
       url = base;
       headers["x-fal-target-url"] =
         `https://api.fal.ai/v1/models?limit=100&status=active${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`;
+    } else if (provider === "anthropic") {
+      // https://platform.claude.com/docs/en/api/models/list
+      headers["anthropic-version"] = "2023-06-01";
+      url = `${base}/models?limit=1000${cursor ? `&after_id=${encodeURIComponent(cursor)}` : ""}`;
     } else if (provider === "google")
       url = `${base}/models?pageSize=1000${cursor ? `&pageToken=${encodeURIComponent(cursor)}` : ""}`;
     else if (provider === "openrouter")
@@ -330,11 +336,18 @@ async function providerEntries(
       openrouter: normalizeOpenRouter,
       google: normalizeGoogle,
       openai: normalizeOpenAI,
+      anthropic: (row: Row) =>
+        entry("anthropic", row.id, ["text"], {
+          name: row.display_name,
+          contextWindow: row.max_input_tokens,
+          maxTokens: row.max_tokens,
+        }),
       fal: normalizeFal,
       replicate: normalizeReplicate,
     }[provider];
     entries.push(...rows.map(normalize));
     cursor = "";
+    if (provider === "anthropic" && body.has_more) cursor = body.last_id;
     if (provider === "google") cursor = body.nextPageToken ?? "";
     if (provider === "fal") cursor = body.next_cursor ?? "";
     if (provider === "replicate" && body.next) {

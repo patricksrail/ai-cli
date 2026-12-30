@@ -14,6 +14,7 @@ Each command type has a default model used when `-m` is not specified:
 | video         | `replicate/prunaai/p-video`               | `AI_CLI_VIDEO_MODEL`         |
 | speech        | `fal/fal-ai/minimax/speech-02-turbo`      | `AI_CLI_SPEECH_MODEL`        |
 | transcription | `fal/fal-ai/wizper`                       | `AI_CLI_TRANSCRIPTION_MODEL` |
+| live | `openai/gpt-realtime-2.1-mini` | `defaults.live` in model preferences |
 | evaluation (Vercel only) | `typesafe-ai/jev` | `AI_CLI_EVALUATION_MODEL` |
 
 The `-m` flag always takes priority over environment variables.
@@ -23,12 +24,12 @@ The `-m` flag always takes priority over environment variables.
 Use `provider/model` for deterministic Cloudflare routing or `creator/model` when the default media/text route is appropriate:
 
 ```bash
-ai text -m "anthropic/claude-sonnet-4" "hello"
+ai text -m "anthropic/claude-haiku-5-5" "hello"
 ai image -m "bfl/flux-2-pro" "a sunset"
 ai audio speak -m "openai/tts-1" "hello"
 ```
 
-Short names (without the creator prefix) are resolved against models fetched from the gateway:
+Saved aliases resolve locally. Other short names require an unambiguous match in the selected gateway’s catalog.
 
 ```bash
 ai text -m gpt-5.5 "hello"
@@ -42,20 +43,24 @@ Model IDs must contain printable ASCII characters without spaces. This applies t
 
 On the default Cloudflare backend, the first path segment selects a provider-native route:
 
-| Provider prefix | Text | Image | Video | Speech | Transcription |
-| --------------- | ---: | ----: | ----: | -----: | ------------: |
-| `openai/`       |  Yes |   Yes |     — |    Yes |           Yes |
-| `google/`       |  Yes |   Yes |   Yes |    Yes |           Yes |
-| `openrouter/`   |  Yes |   Yes |   Yes |      — |             — |
-| `replicate/`    |    — |   Yes |   Yes |      — |             — |
-| `fal/` (`fal-ai/` alias) | — | Yes | Yes | Yes | Yes |
+| Provider | Text | Image | Video | Speech | Transcription | Live voice |
+| --- | --- | --- | --- | --- | --- | --- |
+| `anthropic/` | Yes | — | — | — | — | — |
+| `openai/` | Yes | Yes | — | Yes | Yes | Yes |
+| `google/` | Yes | Yes | Yes | Yes | Yes | — |
+| `openrouter/` | Yes | Yes | Yes | — | — | — |
+| `replicate/` | — | Yes | Yes | — | — | — |
+| `fal/` (also `fal-ai/`) | — | Yes | Yes | Yes | Yes | — |
+
+The CLI strips local provider credentials and requires Cloudflare’s stored key. Missing keys fail instead of using [Cloudflare Unified Billing](https://developers.cloudflare.com/ai-gateway/features/unified-billing/). A direct `anthropic/` route uses the Claude API workspace. For OpenRouter billing use `openrouter/anthropic/…`. Check the exact model spelling on each host.
 
 The table describes ai-cli adapter support; individual models can support fewer inputs or options. Use complete provider-prefixed IDs when a provider contains a nested creator or owner:
 
 ```bash
 ai text -m "google/gemini-2.5-flash-lite" "hello"
 ai text -m "openrouter/google/gemini-2.5-flash-lite" "hello"
-ai text -m "openrouter/anthropic/claude-sonnet-4" "hello"
+ai text -m "anthropic/claude-haiku-5-5" "hello"
+ai text -m "openrouter/anthropic/claude-haiku-5.5" "hello"
 ai image -m "replicate/black-forest-labs/flux-2-pro" -i reference.png "restyle this"
 ai video -m "replicate/prunaai/p-video" "a paper airplane"
 ai image -m "fal/fal-ai/flux/schnell" "a paper-cut fox"
@@ -67,11 +72,11 @@ ai audio transcribe -m "fal/fal-ai/wizper" recording.mp3
 
 The first two commands select the same underlying Gemini model through different providers. `google/...` uses the Google AI Studio key stored in Cloudflare; `openrouter/google/...` uses the stored OpenRouter key and asks OpenRouter to route the model. This only works when both hosts expose that model.
 
-`fal-ai/minimax/h3-max` selects Fal as the host and MiniMax H3 Max as the publisher/model. ai-cli uses [Cloudflare's documented Fal SDK proxy](https://developers.cloudflare.com/ai-gateway/usage/providers/fal/) and Fal's queue client to submit, poll, and retrieve the result. It chooses the text-to-video or image-to-video endpoint based on whether an input image is present. Exact Fal endpoint IDs such as `fal/minimax/h3-max/text-to-video` are also accepted.
+`h3-max` and `fal-ai/minimax/h3-max` select MiniMax H3 Max through Fal. The AI SDK submits and polls through [Cloudflare's Fal route](https://developers.cloudflare.com/ai-gateway/usage/providers/fal/). The CLI selects the [text](https://fal.ai/models/minimax/h3-max/text-to-video/api), [image](https://fal.ai/models/minimax/h3-max/image-to-video/api) or [reference](https://fal.ai/models/minimax/h3-max/reference-to-video/api) endpoint from the inputs. You can also give the exact endpoint ID, such as `fal/minimax/h3-max/text-to-video`.
 
 Other creator IDs route through OpenRouter for text and Replicate for image/video while preserving the complete ID. Speech and transcription require an explicit `openai/`, `google/`, or `fal/` prefix.
 
-Discovery follows the selected gateway. Cloudflare mode reads configured BYOK providers and their catalogs without contacting Vercel. Defaults and full IDs skip discovery for all generation commands, including images. Ambiguous short names require a full provider-prefixed ID.
+Discovery follows the selected gateway. Cloudflare resolves defaults, full IDs and saved aliases locally for all generation commands. Other short names use the configured BYOK catalogs. Ambiguous names require a full provider-prefixed ID.
 
 ## Multi-model comparison
 
@@ -117,7 +122,7 @@ Provider detection reads Cloudflare Provider Keys with the `default` alias and n
 
 ## Gateway and provider flags
 
-All generation commands accept `--gateway cloudflare|vercel` and `--provider openrouter|google|openai|fal|replicate`. Flags go after the command, and `--gateway` overrides `AI_CLI_GATEWAY`.
+Text, image, video, speech and transcription accept `--gateway cloudflare|vercel` and `--provider openrouter|google|openai|anthropic|fal|replicate`. Flags go after the command, and `--gateway` overrides `AI_CLI_GATEWAY`.
 
 ```bash
 ai text --provider openrouter -m google/gemini-2.5-flash-lite "hello"
@@ -175,21 +180,7 @@ ai models --free --type image
 
 The saved image choice is Sana through Fal, [listed at $0.001 per megapixel](https://fal.ai/models/fal-ai/sana), checked 2026-09-06. A 512×512 image was generated successfully with the installed CLI. Size support and billing units vary by model: do not assume a 512×512 image costs one quarter of a 1024×1024 image. For example, [Fal Flux Schnell rounds up to a whole megapixel](https://fal.ai/docs/model-api-reference/image-generation-api/flux-schnell). Plain `ai image` retains its Flux Schnell default; `--cheapest` chooses Sana explicitly.
 
-The existing Google/OpenRouter routes have no verified free image offer. [OpenRouter documents no free image-generation models](https://openrouter.ai/blog/tutorials/image-generation-models/), and Google's text free tier does not include its paid image models. `--free` fails without sending paid inference and suggests the saved cheapest option. Cloudflare Workers AI has a [daily free allocation](https://developers.cloudflare.com/workers-ai/platform/pricing/), and this CLI now has a guarded Workers AI FLUX.1 Schnell adapter. The adapter is currently disabled by choice because the daily allowance was not worth the integration. If enabled, it requires a verified Workers Free plan or an enabled Workers AI gateway spending cap for ordinary generation. `--free` requires the free plan; a capped paid route is not advertised as free. Cloudflare gateway routing alone does not grant this allowance to Fal or OpenRouter requests.
-
-### Workers AI and provider notes
-
-```sh
-ai providers --all                 # supported hosts, auth, nuances, sources
-ai doctor --provider workers-ai    # check access and billing protection
-ai models --provider workers-ai --free --type image
-ai image --provider workers-ai -m @cf/black-forest-labs/flux-1-schnell "a sailboat"
-```
-
-Workers AI integration is **disabled by choice**: its 10,000-neuron daily allowance is worth about $0.11 at the published rate. A tested FLUX.1 Schnell adapter is retained as reference; these generation commands refuse requests while disabled. If enabled, Workers AI runs FLUX.1 Schnell through the existing Cloudflare gateway. Ordinary generation requires a verified Workers Free plan or a provider-wide gateway cap of at most $20 over at least 30 days. Patrick's gateway has that cap for Workers AI only; concurrent requests can overshoot it. `--free` still refuses capped paid routes. No Worker deployment or prepaid credits are needed. The image adapter supports native resolution, not arbitrary `--size` or reference images. Live 1024×1024 image generation and gateway logging are verified. Existing Fal defaults stay in place.
-
-The central provider registry is `src/fork/providers.ts`; `ai providers --all` reads it. `docs/providers.md` in the source repository explains the routing design, billing safeguards, and extension checklist. Editorial model preferences remain in [CLI model preferences](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/model-preferences.json).
-
+Use `ai providers --all --details` for authentication and pricing links. No free image route is verified. Workers AI remains disabled. See the [provider guide](https://github.com/patricksrail/ai-cli/blob/main/docs/providers.md).
 
 ## Preferred aliases and failure recovery
 
@@ -206,7 +197,7 @@ The CLI owns its preferred list, aliases and fallback order in `src/fork/model-p
 
 Default text recovery tries Google Gemini 3.8 Flash, then that model on OpenRouter, then OpenRouter GPT-5.6 Luna. Other models use their own saved fallback list; an empty list means one attempt. Explicit `--fallbacks` replaces the list and duplicate routes run only once. Each attempt uses the command timeout. Cloudflare fallback execution disables SDK retries; Vercel keeps the upstream SDK retry defaults. Quota/credit (402/429), availability (404/500/502/503/504), network and timeout errors can recover for text. Authentication, invalid requests and cancellation stop. Normal recovery may incur provider charges; `--free` checks every recovery candidate and excludes unverified/paid routes. `--provider` filters saved fallbacks to that host and rejects conflicting explicit fallbacks.
 
-For media, only a confirmed HTTP 402/429 submission rejection permits another model. A failed poll, ambiguous timeout or server error does not prove that the original job was rejected, so it stops. Fallback models must accept the supplied media options. `--no-fallback` disables all saved route recovery.
+For one media output, a confirmed HTTP 402 or 429 submission rejection or an explicit Fal balance lock (403) permits fallback. Other permission errors, failed polls, uncertain timeouts and server errors stop the attempt. This applies to both `video` and `video start`. Fallback models must accept the supplied options. `--no-fallback` pins the selected route.
 
 Progress and failures go to stderr. JSON reports `requested_model`, the successful `model` (null on failure), and ordered `attempts`; failures include the provider error and exit nonzero. Every attempt retains its full provider route. `ai providers <route>` finds catalog alternatives; those are suggestions, not verified inference. See the [project call matrix](https://github.com/patricksrail/bricks/blob/main/ai/MATRIX.md) and the evolving bricks recipes for curl, AI SDK, Python, structured output and streaming. Bricks is separate and may lag; this CLI is the reference for current behavior.
 
