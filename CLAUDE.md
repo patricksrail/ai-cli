@@ -1,6 +1,6 @@
 ---
 date_created: 2026-08-30
-date_updated: 2026-12-03
+date_updated: 2026-12-29
 summary: Development instructions for Patrick's Cloudflare BYOK fork of ai-cli.
 related:
   - HANDOFF.md
@@ -24,7 +24,7 @@ related:
 
 On Patrick's Mac, `/Users/patricksrail/Code/specialagent/.env.local` is the canonical ignored auth source. It provides `CLOUDFLARE_ACCOUNT_ID` and the accepted `CLOUDFLARE_API_TOKEN` fallback; do not copy secret values into this repository.
 
-`/Users/patricksrail/.local/bin/ai` points to this checkout's `scripts/mac-ai.mjs`. It checks source/lockfile fingerprints, installs a changed lockfile, rebuilds changed sources, then runs the built package. Preserve this link; Bun's separate `~/.bun/bin/ai` bypasses the local launcher. Use `bun run smoke:live` for two cheap text calls and one small Sana image after updates.
+`/Users/patricksrail/.local/bin/ai` points to this checkout's `scripts/mac-ai.mjs`. It checks source/lockfile fingerprints, installs a changed lockfile, rebuilds changed sources, then runs the built package. Preserve this link; Bun's separate `~/.bun/bin/ai` bypasses the local launcher. Use `bun run smoke:live` for two cheap text calls and one small image using the saved low-cost preset after updates.
 
 ```bash
 set -a

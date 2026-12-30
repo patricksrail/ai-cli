@@ -25,6 +25,7 @@ These observations come from the macOS checkout using Cloudflare AI Gateway. Che
 
 ## SDK upgrades and media
 
+- **2026-12-29 · Fal presets.** Fal returned HTTP 410 for `fal-ai/sana` on the Mac mini. The same smoke test with fallback disabled returned a 512×512 JPEG from [Flux Schnell](https://fal.ai/models/fal-ai/flux/schnell). Check preferred aliases and fallback lists when retiring an endpoint. Pass a directory to `-o` so the CLI picks the extension from the response.
 - **2026-12-29 · AI SDK 7.1.22.** Match adapter dependencies on `@ai-sdk/provider` and `provider-utils` to avoid duplicate schema types. Test the built Node package. The safe CDN downloader loads `undici` at runtime. Run `ai --version` from outside the checkout with only HOME and PATH to catch a stale Bun link.
 - **2026-12-29 · Fal.** In a simulated 503, `@fal-ai/client` submitted twice despite CLI retries being off. The [native adapter](https://ai-sdk.dev/providers/ai-sdk-providers/fal) submitted once. A local [H3 Max](https://fal.ai/models/minimax/h3-max/image-to-video/api) PNG worked inline. The older operation format retrieved the same video byte for byte.
 - **2026-12-29 · Replicate.** SDK polling worked when prediction URLs stayed on the gateway. Aborting or exhausting the SDK polling limit can request cancellation. Keep the [Flux 2](https://replicate.com/black-forest-labs/flux-2-pro/api/schema) input array mapping while the SDK emits numbered image fields.

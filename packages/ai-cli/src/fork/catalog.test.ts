@@ -325,14 +325,14 @@ describe("routing and browse flow", () => {
     expect(qualifyProviderModels(undefined, "h3-max, p-video", "video")).toBe(
       "fal/minimax/h3-max,replicate/prunaai/p-video"
     );
-    expect(qualifyProviderModels(undefined, "sana,other", "image")).toBe(
-      "fal/fal-ai/sana,other"
-    );
+    expect(
+      qualifyProviderModels(undefined, "flux-schnell,other", "image")
+    ).toBe("fal/fal-ai/flux/schnell,other");
     expect(qualifyProviderModels("openai", "gpt-5.6-sol", "text")).toBe(
       "openai/gpt-5.6-sol"
     );
-    expect(() => qualifyProviderModels("fal", "sana", "video")).toThrow(
-      "sana does not support video"
+    expect(() => qualifyProviderModels("fal", "flux-schnell", "video")).toThrow(
+      "flux-schnell does not support video"
     );
     expect(() => qualifyProviderModels("replicate", "h3-max", "video")).toThrow(
       "No replicate route saved"

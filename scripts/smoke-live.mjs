@@ -44,7 +44,8 @@ for (const [name, selection] of [
   if (!result?.success || !/\bSMOKE_OK\b/.test(text)) throw new Error(`${name} did not include SMOKE_OK: ${text}`);
   results.push({ check: name, model: result.model, usage: result.usage, success: true });
 }
-const manifest = await run(['image', '--cheapest', '--no-fallback', '--no-web-search', '--size', '512x512', '--timeout', '90', '--json', '--no-preview', '-o', join(output, 'sana.png'),
+// A directory lets the CLI choose the extension from the returned media type.
+const manifest = await run(['image', '--cheapest', '--no-fallback', '--no-web-search', '--size', '512x512', '--timeout', '90', '--json', '--no-preview', '-o', output,
   `A solid red circle centered on plain white. No text. Variation ${randomUUID()}`]);
 const result = manifest.results[0];
 const file = result?.images?.[0]?.file;

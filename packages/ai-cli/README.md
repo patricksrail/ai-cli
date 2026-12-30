@@ -120,7 +120,7 @@ Cloudflare resolves defaults, full IDs and saved aliases locally for every gener
 
 ```bash
 ai text -m gpt-5.6-sol "hello"       # saved OpenRouter route
-ai image -m sana "a sunset"          # saved Fal route
+ai image -m flux-schnell "a sunset"  # saved Fal route
 ai audio speak -m speech-turbo "hello"
 ```
 
@@ -556,13 +556,13 @@ To override one preference without editing the checkout, set `AI_CLI_MODEL_PREFE
 ### Low-cost image generation
 
 ```sh
-ai image --cheapest "a small sailboat"                 # Sana through Cloudflare/Fal
+ai image --cheapest "a small sailboat"                 # Flux Schnell through Cloudflare/Fal
 ai image --cheapest --size 512x512 "a small sailboat"  # small draft
 ai models --cheapest --type image
 ai models --free --type image
 ```
 
-The saved image choice is Sana through Fal, [listed at $0.001 per megapixel](https://fal.ai/models/fal-ai/sana), checked 2026-09-06. A 512×512 image was generated successfully with the installed CLI. Size support and billing units vary by model: do not assume a 512×512 image costs one quarter of a 1024×1024 image. For example, [Fal Flux Schnell rounds up to a whole megapixel](https://fal.ai/docs/model-api-reference/image-generation-api/flux-schnell). Plain `ai image` retains its Flux Schnell default; `--cheapest` chooses Sana explicitly.
+Both `ai image` and `ai image --cheapest` use Flux Schnell in the bundled preferences. You can change the two choices independently. [Fal lists Flux Schnell at $0.003 per megapixel](https://fal.ai/models/fal-ai/flux/schnell) and rounds up to a whole megapixel, so a 512×512 draft uses one billing unit. Verified on 2026-12-29.
 
 When no free image offer qualifies, `ai image --free` stops before spending. Workers AI is disabled. See the [allowance and spending checks](https://github.com/patricksrail/ai-cli/blob/main/LEARNINGS.md#workers-ai-and-spend-limits).
 
@@ -578,7 +578,7 @@ node --test scripts/mac-ai.test.mjs
 
 Run `git pull --ff-only origin main` in a clean checkout to update from the fork. The launcher never fetches Git. `ai --version` reports the package version. Compare `git rev-parse --short HEAD` across Macs for fork changes.
 
-The optional `bun run smoke:live` spends provider credits on two short text calls and a 512×512 Sana image. It disables search and fallback and checks the saved outputs.
+The optional `bun run smoke:live` spends provider credits on two short text calls and a 512×512 image from the saved low-cost preset. It disables search and fallback and checks the saved outputs.
 
 ## MCP
 
@@ -601,7 +601,7 @@ Default text recovery tries Google Gemini 3.8 Flash, then that model on OpenRout
 
 For a single media output, the CLI can try another model after a confirmed HTTP 402 or 429 submission rejection or a Fal balance lock (`403 TOP_UP`). A failed poll, ambiguous timeout or server error does not prove that the original job was rejected, so it stops. Fallback models must accept the supplied media options. `--no-fallback` disables all saved route recovery.
 
-The saved Sana and Flux Schnell routes both use Fal. If the [Fal account balance](https://fal.ai/dashboard/billing) is exhausted, both will fail. To try [Flux Schnell on Replicate](https://replicate.com/black-forest-labs/flux-schnell) after Fal rejects a submission, pass a one-time fallback. This can spend Replicate credit.
+The bundled image preset has no automatic fallback. To try [Flux Schnell on Replicate](https://replicate.com/black-forest-labs/flux-schnell) after Fal rejects a submission, pass a one-time fallback. This can spend Replicate credit.
 
 ```bash
 ai image --cheapest --fallbacks replicate/black-forest-labs/flux-schnell --json -o ./drafts/ "A small red sailboat on a blue lake"

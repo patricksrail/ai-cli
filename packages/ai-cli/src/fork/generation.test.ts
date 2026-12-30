@@ -174,25 +174,27 @@ test("Fal rejected POST permits recovery, polling rejection does not", async () 
   expect(poll.status).toBe(429);
 });
 
-test("image aliases skip discovery and a rejected submission uses the saved fallback", async () => {
+test("image aliases skip discovery and a rejected submission uses the explicit fallback", async () => {
   const result = await runCLI([
     "image",
     "-m",
-    "sana",
+    "flux-schnell",
+    "--fallbacks",
+    "fal/fal-ai/flux/dev",
     "--json",
     "--no-preview",
     "Circle",
   ]);
   expect(result.code, result.stderr).toBe(0);
   expect(result.requests.map((r) => new URL(r.url).pathname)).toEqual([
-    "/v1/test-account/ai-cli/fal/fal-ai/sana",
     "/v1/test-account/ai-cli/fal/fal-ai/flux/schnell",
+    "/v1/test-account/ai-cli/fal/fal-ai/flux/dev",
     "/output.png",
   ]);
   expect(result.requests[2].gatewayAuth).toBeNull();
   expect(JSON.parse(result.stdout).results[0]).toMatchObject({
-    requested_model: "fal/fal-ai/sana",
-    model: "fal/fal-ai/flux/schnell",
+    requested_model: "fal/fal-ai/flux/schnell",
+    model: "fal/fal-ai/flux/dev",
     success: true,
   });
 });

@@ -23,7 +23,7 @@ This fork runs [Vercel’s ai-cli](https://github.com/vercel-labs/ai-cli) agains
 ## Model selection and discovery
 
 - Keep defaults, aliases, host overrides, best, cheapest, best-free and fallback order in [one editable file](packages/ai-cli/src/fork/model-preferences.json). Explicit selections take precedence. `ai models --preferred --json` must work offline.
-- Default text to Google Gemini 3.8 Flash. Use OpenRouter GPT-5.6 Luna for `text --cheapest` and Fal Sana for `image --cheapest`, including 512×512 drafts. These are saved choices. Quote published billing units without assuming discounts for small images.
+- Default text to Google Gemini 3.8 Flash. Use OpenRouter GPT-5.6 Luna for `text --cheapest` and Fal Flux Schnell for `image --cheapest`, including 512×512 drafts. These are saved choices. Quote published billing units without assuming discounts for small images.
 - Show configured providers and defaults in `ai models`. Filter by host, creator, type, search or free eligibility. Include copyable IDs, counts, display limits, `--all` and JSON. Start Replicate at one page and support its native search. Send partial coverage and failures to stderr.
 - Distinguish configured keys, reachable catalogs and successful inference. Diagnostics and alternative suggestions must not generate content unless a probe is explicitly requested.
 - Check OpenRouter’s live text prices for explicit zeros and use dated, exact Google free-tier IDs. A paid Google project may still pay. Never infer free media from token prices. Reject `--free` with guidance when no eligible route exists.

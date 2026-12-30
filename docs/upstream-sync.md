@@ -69,7 +69,7 @@ ai doctor
 
 Review staged code for secrets, unrelated edits and auth changes. If a manifest conflict invalidated the lockfile, run `bun install`, inspect the lockfile diff and repeat the frozen install.
 
-`bun run smoke:live` spends provider credits. It runs two short text calls and a 512×512 Sana image with fallback and search off. It verifies the output and prints a temporary directory. For additional authorized media checks, inspect the decoded dimensions, duration and representative frames or transcript. For voice, see [local and piped checks](live.md).
+`bun run smoke:live` spends provider credits. It runs two short text calls and a 512×512 image from the saved low-cost preset with fallback and search off. It verifies the output and prints a temporary directory. For additional authorized media checks, inspect the decoded dimensions, duration and representative frames or transcript. For voice, see [local and piped checks](live.md).
 
 ## Publish to the fork
 

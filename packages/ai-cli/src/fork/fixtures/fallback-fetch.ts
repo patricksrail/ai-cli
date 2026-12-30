@@ -17,9 +17,9 @@ globalThis.fetch = (async (input, init) => {
       gatewayAuth: headers.get("cf-aig-authorization"),
     }) + "\n"
   );
-  if (url.endsWith("/fal/fal-ai/sana"))
-    return Response.json({ detail: "Rate limited" }, { status: 429 });
   if (url.endsWith("/fal/fal-ai/flux/schnell"))
+    return Response.json({ detail: "Rate limited" }, { status: 429 });
+  if (url.endsWith("/fal/fal-ai/flux/dev"))
     return Response.json({
       images: [
         { url: "https://v3.fal.media/output.png", content_type: "image/png" },

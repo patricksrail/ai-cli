@@ -87,7 +87,7 @@ export const PROVIDER_REGISTRY = {
   fal: {
     catalogUrl: "https://fal.ai/models",
     pricingUrl: "https://fal.ai/pricing",
-    summary: "Media generation, including low-cost Sana images.",
+    summary: "Image, video and audio generation.",
     modalities: ["image", "video", "speech", "transcription"],
     path: "fal",
     storedKey: true,
@@ -97,7 +97,6 @@ export const PROVIDER_REGISTRY = {
       "Native endpoint IDs often include fal-ai/. H3 Max uses minimax/h3-max and Fal queue routing. Prices and rounding vary by endpoint; smaller resolution need not reduce the bill.",
     sources: [
       "https://fal.ai/docs/documentation/model-apis/pricing",
-      "https://fal.ai/models/fal-ai/sana",
       "https://fal.ai/models/fal-ai/flux/schnell",
       "https://fal.ai/docs/documentation/serverless/publishing-to-marketplace",
     ],
