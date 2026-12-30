@@ -935,7 +935,7 @@ ai image --timeout 600 "a detailed sprite atlas"
 
 ## Model selection and diagnostics
 
-All generation commands advertise `--best`, `--free`, and `--cheapest`. Plain text defaults to direct Google 3.8 Flash. `--best` uses saved preferences; `--best --free` selects a saved free preference that is currently listed. `--free` selects OpenRouter zero-price or Google free-tier eligible models. `--cheapest` uses the saved low-cost preference: GPT-5.6 Luna through OpenRouter for text. For images, `--cheapest` selects Sana through Fal; add `--size 512x512` for a small draft. Other unset media preferences require an explicit model or a preference edit. Normal generation can recover through the saved paid routes; `--free` restricts every recovery route and `--no-fallback` disables recovery. See [Models](/docs/models) for pricing scope and the editable preference file.
+All generation commands advertise `--best`, `--free`, and `--cheapest`. Plain text defaults to direct Google 3.8 Flash. `--best` uses saved preferences; `--best --free` selects a saved free preference that is currently listed. `--free` selects OpenRouter zero-price or Google free-tier eligible models. `--cheapest` uses the saved low-cost preference: GPT-5.6 Luna through OpenRouter for text. For images, `--cheapest` selects Flux Schnell through Fal; add `--size 512x512` for a small draft. Other unset media preferences require an explicit model or a preference edit. Normal generation can recover through the saved paid routes; `--free` restricts every recovery route and `--no-fallback` disables recovery. See [Models](/docs/models) for pricing scope and the editable preference file.
 
 ```bash
 ai text --free "hello"

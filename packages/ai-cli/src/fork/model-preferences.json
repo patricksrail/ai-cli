@@ -1,5 +1,5 @@
 {
-  "dateUpdated": "2026-09-21",
+  "dateUpdated": "2026-12-29",
   "defaults": {
     "text": "google/gemini-3.8-flash",
     "image": "fal/fal-ai/flux/schnell",
@@ -13,7 +13,7 @@
   },
   "cheapest": {
     "text": "openrouter/openai/gpt-5.6-luna",
-    "image": "fal/fal-ai/sana"
+    "image": "fal/fal-ai/flux/schnell"
   },
   "bestFree": {
     "text": ["google/gemini-3.8-flash", "openrouter/openrouter/free"]
@@ -24,7 +24,7 @@
     "google": "Google free-tier eligibility is model metadata. Paid projects pay standard rates; confirm the stored key's project tier in AI Studio.",
     "cheapest": "Saved inexpensive frontier preference, not a claim of the absolute lowest catalog price. Patrick suggested GPT-5.6 Luna for text.",
     "routing": "Gateway defaults to Cloudflare separately from these provider/model IDs. Prefer OpenRouter where practical; direct Google is the free-text exception. Fal is the usual media host; the existing Replicate video default is retained until a replacement is selected.",
-    "cheapestImage": "Sana through Fal: $0.001 per megapixel listed 2026-09-06. Supports --size 512x512 for drafts; do not assume proportional sub-megapixel discounts or a verified invoice cost. This is the selected low-cost option, not an exhaustive global minimum.",
+    "cheapestImage": "Fal lists Flux Schnell at $0.003 per megapixel, rounded up to whole megapixels (2026-12-29). A 512x512 draft uses one billing unit.",
     "fallbacks": "Ordered recovery routes after eligible failures; no implicit gateway bypass. Free-only callers must filter candidates against current free metadata. Media only retries a confirmed rejected submission, never an uncertain or running job.",
     "searchTest": "Gemini 2.5 Flash-Lite is the explicit search test model; opt in per request. Search is off by default, including for this alias. Google publishes up to 500 grounded requests/day shared with 2.5 Flash; project model limits also apply."
   },
@@ -34,7 +34,7 @@
     "openrouterFree": "https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails",
     "openrouterRouter": "https://openrouter.ai/openrouter/free",
     "video": "https://fal.ai/models/minimax/h3-max/text-to-video",
-    "cheapestImage": "https://fal.ai/models/fal-ai/sana",
+    "cheapestImage": "https://fal.ai/models/fal-ai/flux/schnell",
     "imagePricing": "https://fal.ai/docs/documentation/model-apis/pricing",
     "openrouterImageFree": "https://openrouter.ai/blog/tutorials/image-generation-models/"
   },
@@ -102,12 +102,6 @@
       "modalities": ["image"]
     },
     {
-      "alias": "sana",
-      "label": "Sana (draft images)",
-      "route": "fal/fal-ai/sana",
-      "modalities": ["image"]
-    },
-    {
       "alias": "p-video",
       "label": "P-Video",
       "route": "replicate/prunaai/p-video",
@@ -141,8 +135,6 @@
     "openrouter/openai/gpt-5.6-sol": ["openai/gpt-5.6-sol"],
     "openrouter/google/gemini-3.1-pro-preview": [
       "google/gemini-3.1-pro-preview"
-    ],
-    "fal/fal-ai/flux/schnell": ["fal/fal-ai/sana"],
-    "fal/fal-ai/sana": ["fal/fal-ai/flux/schnell"]
+    ]
   }
 }

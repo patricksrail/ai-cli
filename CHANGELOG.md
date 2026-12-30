@@ -5,6 +5,7 @@
 ### Cloudflare fork — 2026-12-29
 
 - Update the docs site to Next.js 16.4.6 and pin patched transitive dependencies so the production audit passes. Recheck the six overrides when upstream packages accept patched versions.
+- Use Flux Schnell for `ai image --cheapest` and the live smoke test after Fal retired Sana. Remove Sana from preferred aliases and automatic retries.
 
 ### Cloudflare fork — 2026-12-03
 

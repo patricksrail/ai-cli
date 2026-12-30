@@ -1,6 +1,6 @@
 ---
 date_created: 2026-09-06
-date_updated: 2026-12-03
+date_updated: 2026-12-29
 summary: Required behavior of the Cloudflare BYOK CLI fork and provider-aware model discovery.
 related:
   - HANDOFF.md
@@ -35,7 +35,7 @@ Unit and command integration tests cover provider inventory, authentication boun
 
 Plain text defaults to Google 3.8 Flash, which has published free-tier eligibility. Announce the selected model on stderr, respecting quiet mode. Store defaults and separate best, cheapest, and best-free preferences as fully qualified provider/model routes in one editable JSON file; explicit model or selection flags override normal defaults. OpenRouter free prices are checked live; Google free-tier metadata is exact, dated, source-linked, and distinct from project billing. Cheapest selection uses the saved low-cost frontier preference (OpenRouter GPT-5.6 Luna for text) and is distinct from the explicit saved recovery order. Diagnostics expose gateway/provider choices, check configuration/catalogs without inference, and offer an explicit text probe. Failures retain original errors and ordered attempt metadata. Recoverable text failures use locally saved fallbacks, preserving explicit provider/free constraints; confirmed media submission rejection may recover, but ambiguous jobs stop. Preferred aliases expand deterministically with explicit host overrides. The CLI owns its preferences in `src/fork/model-preferences.json` and offers an offline preferred JSON feed. Installation and builds must not depend on bricks. Vercel retains upstream SDK retries; Cloudflare owns its explicit fallback loop.
 
-Cheapest image selection uses the saved Fal Sana route, with explicit `--size 512x512` supported for drafts. Document published unit pricing without inventing sub-megapixel discounts. No verified free image offer must produce actionable guidance without paid inference. Existing Mac setup must run the installed command without per-command credential sourcing.
+Cheapest image selection uses the saved Fal Flux Schnell route, with explicit `--size 512x512` supported for drafts. Document published unit pricing without inventing sub-megapixel discounts. No verified free image offer must produce actionable guidance without paid inference. Existing Mac setup must run the installed command without per-command credential sourcing.
 
 Provider identity, modality support, auth type, and billing nuances have one executable registry at `src/fork/providers.ts`, exposed by `ai providers --all`; architectural guidance lives in `docs/providers.md`. Workers AI is disabled by choice in the registry after evaluating the $0.11-equivalent daily allowance. Its tested FLUX.1 Schnell adapter is retained as reference; do not enable it automatically. It must refuse prepaid billing and verify either a free plan or the user-authorized Workers AI gateway cap ($20 over at least 30 days) before ordinary inference. Explicit `--free` must reject capped paid routes. Do not change account plans or promote the route into default/best-free preferences until an authorized live probe succeeds.
 

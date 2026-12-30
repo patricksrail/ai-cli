@@ -1,6 +1,6 @@
 ---
 date_created: 2026-08-29
-date_updated: 2026-09-21
+date_updated: 2026-12-29
 summary: Verified authenticated Cloudflare BYOK routing and provider-native media behavior for ai-cli.
 related:
   - https://developers.cloudflare.com/ai-gateway/usage/rest-api/
@@ -69,6 +69,8 @@ Verified 2026-09-06 on macOS with Bun 1.3.5: the stored Google key lists Gemini 
 A 64-token Gemini probe returned no text because the output budget can be consumed by reasoning. The diagnostic probe uses 2048 output tokens and checks for nonempty text. Cloudflare-to-OpenRouter image generation also succeeded live; `src/fork/image-routing.test.ts` exercises the real SDK, gateway URL, stripped local authorization, native model ID, and decoded image with a mocked HTTP response.
 
 ## Low-cost image choices
+
+On 2026-12-29, the installed CLI on the Mac mini received HTTP 410 from Fal for `fal-ai/sana`. The provider reported the endpoint had been retired. With fallbacks disabled, `bun run smoke:live` verified a 512×512 JPEG through `fal/fal-ai/flux/schnell`. [Fal rounds up to whole megapixels](https://fal.ai/models/fal-ai/flux/schnell). When replacing a preset, check the saved fallback routes and preferred aliases as well. Pass a directory to `-o` so the CLI uses the provider's image format for the file extension.
 
 Verified 2026-09-06 on Patrick's Mac: `ai image --provider fal -m fal-ai/sana --size 512x512` generated successfully through existing Cloudflare BYOK, without sourcing credentials in that invocation. Fal lists Sana at $0.001 per megapixel (https://fal.ai/models/fal-ai/sana). Do not promise proportional size discounts: Fal explicitly rounds Flux Schnell to whole megapixels (https://fal.ai/docs/model-api-reference/image-generation-api/flux-schnell), and Sana's short pricing statement does not establish its sub-megapixel minimum. OpenRouter documents no free image-generation models (https://openrouter.ai/blog/tutorials/image-generation-models/). Cloudflare Workers AI's daily allocation is separate from BYOK gateway routing; it does not make Fal or OpenRouter images free.
 

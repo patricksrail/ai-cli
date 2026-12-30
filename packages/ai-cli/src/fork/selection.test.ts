@@ -88,7 +88,7 @@ test("best free prefers Google, then only actually free available OpenRouter ent
 
 test("cheapest uses the editable fully qualified low-cost preference", async () => {
   expect((await selectModel("image", { cheapest: true })).id).toBe(
-    "fal/fal-ai/sana"
+    "fal/fal-ai/flux/schnell"
   );
   expect((await selectModel("text", { cheapest: true })).id).toBe(
     "openrouter/openai/gpt-5.6-luna"

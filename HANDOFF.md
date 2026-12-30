@@ -1,6 +1,6 @@
 ---
 date_created: 2026-08-30
-date_updated: 2026-09-23
+date_updated: 2026-12-29
 summary: Verified Cloudflare BYOK account state, provider tests, costs, limitations, and maintenance notes for the ai-cli fork.
 related:
   - CLAUDE.md
@@ -31,7 +31,7 @@ The gateway currently has authentication enabled and `spend_limits.enabled: fals
 
 ## Model selection
 
-The default text route is now `google/gemini-3.8-flash`, even without `--free`. The stored Google key listed the model and a live request returned `GOOGLE_38_OK`. Google's pricing page lists free input/output on free-tier projects; the model catalog and successful inference do not verify current project billing. [CLI model preferences](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/model-preferences.json) stores defaults, provisional best text (Gemini 3.1 Pro via OpenRouter), best video (H3 Max via Fal), best-free preferences, and cheapest text (OpenRouter Luna) and image (Fal Sana) choices. `AI_CLI_MODEL_PREFERENCES` supports a runtime JSON override. Diagnostics, provider alternatives, and selection flags are fork-owned; upstream `6a0ed5d` (0.5.2) also registers typed evaluation, which requires explicit Vercel routing.
+The default text route is now `google/gemini-3.8-flash`, even without `--free`. The stored Google key listed the model and a live request returned `GOOGLE_38_OK`. Google's pricing page lists free input/output on free-tier projects; the model catalog and successful inference do not verify current project billing. [CLI model preferences](https://github.com/patricksrail/ai-cli/blob/main/packages/ai-cli/src/fork/model-preferences.json) stores defaults, provisional best text (Gemini 3.1 Pro via OpenRouter), best video (H3 Max via Fal), best-free preferences, and cheapest text (OpenRouter Luna) and image (Fal Flux Schnell) choices. `AI_CLI_MODEL_PREFERENCES` supports a runtime JSON override. Diagnostics, provider alternatives, and selection flags are fork-owned; upstream `6a0ed5d` (0.5.2) also registers typed evaluation, which requires explicit Vercel routing.
 
 ## Cloudflare Account State
 

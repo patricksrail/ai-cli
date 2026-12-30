@@ -25,9 +25,9 @@ test("preferred aliases preserve creator namespaces and explicit billing hosts",
       (entry) => entry.alias === "gpt-5.6-sol"
     )
   ).toBe(true);
-  expect(() => resolveModel("sana", { modality: "text", preferences })).toThrow(
-    "does not support text"
-  );
+  expect(() =>
+    resolveModel("flux-schnell", { modality: "text", preferences })
+  ).toThrow("does not support text");
 });
 
 test("partial overrides keep other defaults and can deliberately remove recovery", () => {

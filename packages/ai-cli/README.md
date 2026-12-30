@@ -10,7 +10,7 @@ On Patrick's Mac, `ai` points to `scripts/mac-ai.mjs`. It loads Cloudflare auth 
 
 ```sh
 ai --version
-# Cheap live smoke: two tiny text calls and a 512px Sana image.
+# Cheap live smoke: two tiny text calls and a 512×512 draft image.
 bun run smoke:live
 # Submit without holding the terminal open, then check/download the same job.
 ai video start -m replicate/prunaai/p-video -o operation.json "a red circle"
@@ -27,7 +27,7 @@ On Patrick's configured Mac, `ai` is ready to use. Cloudflare is the gateway; pr
 
 ```sh
 ai text "Summarize the tradeoffs of SQLite"    # default: direct Google Gemini 3.8 Flash
-ai image --cheapest "a blue sailboat"         # saved paid option: Fal Sana
+ai image --cheapest "a blue sailboat"         # saved paid option: Fal Flux Schnell
 ai providers                                 # your configured hosts
 ai models                                    # current default model IDs
 ai models --provider openrouter --free        # browse free text models
@@ -575,7 +575,7 @@ Choices live in [CLI model preferences](https://github.com/patricksrail/ai-cli/b
 
 `--free` includes OpenRouter models with explicit zero listed prices and exact Google models with a published free tier. Google eligibility is tracked separately from verified zero billing: the model-list API cannot report the stored key's project tier. The [Google pricing table](https://ai.google.dev/gemini-api/docs/pricing) and [billing guide](https://ai.google.dev/gemini-api/docs/billing) explain this distinction. Metadata is dated and source-linked in `src/fork/google-pricing.ts`. OpenRouter prices come from its [authenticated account catalog](https://openrouter.ai/docs/api/api-reference/models/list-models-filtered-by-user-provider-preferences-privacy-settings-and-guardrails) on each lookup. No local provider key is needed.
 
-`--cheapest` uses the saved low-cost frontier preference: `openrouter/openai/gpt-5.6-luna` for text. It is an editable choice, not a claim of the lowest live catalog price. The image choice is `fal/fal-ai/sana`; other cheapest preferences are unset. Free selection never silently falls back to paid inference.
+`--cheapest` uses the saved low-cost frontier preference: `openrouter/openai/gpt-5.6-luna` for text. It is an editable choice, not a claim of the lowest live catalog price. The image choice is `fal/fal-ai/flux/schnell`; other cheapest preferences are unset. Free selection never silently falls back to paid inference.
 
 Failed generation preserves the provider error and records the attempted routes. Eligible text failures try the saved fallbacks; `--fallbacks` replaces that order and `--no-fallback` pins one route. Explicit `--provider` and `--free` constrain every fallback. Media recovery requires a confirmed rejected submission; polling failures and ambiguous timeouts stop. `doctor --probe --model <full-id>` explicitly tests one text route; a normal doctor run checks setup/catalog access only and returns a nonzero exit code for failed checks. Both diagnostics and suggestions support JSON where advertised in help.
 
@@ -584,13 +584,13 @@ Gateway and provider are separate: the default gateway is Cloudflare; `openroute
 ### Low-cost image generation
 
 ```sh
-ai image --cheapest "a small sailboat"                 # Sana through Cloudflare/Fal
+ai image --cheapest "a small sailboat"                 # Flux Schnell through Cloudflare/Fal
 ai image --cheapest --size 512x512 "a small sailboat"  # small draft
 ai models --cheapest --type image
 ai models --free --type image
 ```
 
-The saved image choice is Sana through Fal, [listed at $0.001 per megapixel](https://fal.ai/models/fal-ai/sana), checked 2026-09-06. A 512×512 image was generated successfully with the installed CLI. Size support and billing units vary by model: do not assume a 512×512 image costs one quarter of a 1024×1024 image. For example, [Fal Flux Schnell rounds up to a whole megapixel](https://fal.ai/docs/model-api-reference/image-generation-api/flux-schnell). Plain `ai image` retains its Flux Schnell default; `--cheapest` chooses Sana explicitly.
+Both `ai image` and `ai image --cheapest` use Flux Schnell in the bundled preferences. You can change the two choices independently. [Fal lists Flux Schnell at $0.003 per megapixel](https://fal.ai/models/fal-ai/flux/schnell) and rounds up to a whole megapixel, so a 512×512 draft uses one billing unit. Verified on 2026-12-29.
 
 The existing Google/OpenRouter routes have no verified free image offer. [OpenRouter documents no free image-generation models](https://openrouter.ai/blog/tutorials/image-generation-models/), and Google's text free tier does not include its paid image models. `--free` fails without sending paid inference and suggests the saved cheapest option. Cloudflare Workers AI has a [daily free allocation](https://developers.cloudflare.com/workers-ai/platform/pricing/), and this CLI now has a guarded Workers AI FLUX.1 Schnell adapter. The adapter is currently disabled by choice because the daily allowance was not worth the integration. If enabled, it requires a verified Workers Free plan or an enabled Workers AI gateway spending cap for ordinary generation. `--free` requires the free plan; a capped paid route is not advertised as free. Cloudflare gateway routing alone does not grant this allowance to Fal or OpenRouter requests.
 
