@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Cloudflare fork — 2026-12-29
+
+- Update the docs site to Next.js 16.4.6 and pin patched transitive dependencies so the production audit passes. Recheck the six overrides when upstream packages accept patched versions.
+
 ### Cloudflare fork — 2026-12-03
 
 - Merge upstream CLI 0.9.2 and advance AI SDK to 7.1.0 with current provider adapters; retain Cloudflare BYOK, cheap model selection, search opt-in, and saved video recovery.
